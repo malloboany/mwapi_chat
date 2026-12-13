@@ -65,8 +65,11 @@ Map<String, String> usageRows(Json data) {
 }
 
 class UsagePage extends StatefulWidget {
-  const UsagePage(this.api, {super.key});
+  const UsagePage(this.api, {super.key, this.name});
   final Mwapi api;
+
+  /// The key's name, shown in the title.
+  final String? name;
   @override
   State<UsagePage> createState() => _UsagePageState();
 }
@@ -76,7 +79,13 @@ class _UsagePageState extends State<UsagePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('الرصيد والاستخدام')),
+    appBar: AppBar(
+      title: Text(
+        widget.name == null
+            ? 'الرصيد والاستخدام'
+            : 'الرصيد والاستخدام · ${widget.name}',
+      ),
+    ),
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 620),

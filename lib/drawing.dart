@@ -57,6 +57,104 @@ Future<Uint8List> svgToPng(String svg, {int side = 1536}) async {
   }
 }
 
+/// Buttons that save a picture to the photo gallery or share it.
+class ImageActions extends StatefulWidget {
+  const ImageActions(this.load, {super.key, this.extra = const []});
+
+  /// Produces the picture as PNG, JPEG, GIF or WebP bytes.
+  final Future<Uint8List> Function() load;
+
+  /// More buttons to show after save and share.
+  final List<Widget> extra;
+
+  @override
+  State<ImageActions> createState() => _ImageActionsState();
+}
+
+class _ImageActionsState extends State<ImageActions> {
+  bool busy = false;
+  Uint8List? bytes;
+
+  void _say(ScaffoldMessengerState? messenger, String text) =>
+      messenger?.showSnackBar(SnackBar(content: Text(text)));
+
+  /// Runs [action] with the picture, reporting failures in a snack bar.
+  Future<void> _withBytes(
+    Future<void> Function(Uint8List bytes, ScaffoldMessengerState? messenger)
+    action,
+  ) async {
+    if (busy) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() => busy = true);
+    try {
+      await action(bytes ??= await widget.load(), messenger);
+    } on GalException catch (e) {
+      _say(
+        messenger,
+        e.type == GalExceptionType.permissionDenied
+            ? 'اسمح للتطبيق بإضافة الصور من إعدادات الجهاز.'
+            : 'تعذّر حفظ الصورة في المعرض.',
+      );
+    } on ChatError catch (e) {
+      _say(messenger, e.message);
+    } catch (_) {
+      _say(messenger, 'تعذّر تجهيز الصورة.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> save() => _withBytes((bytes, messenger) async {
+    if (!await Gal.hasPermission() && !await Gal.requestPermission()) {
+      _say(messenger, 'اسمح للتطبيق بإضافة الصور من إعدادات الجهاز.');
+      return;
+    }
+    await Gal.putImageBytes(
+      bytes,
+      name: 'mwapi-${DateTime.now().millisecondsSinceEpoch}',
+    );
+    _say(messenger, 'حُفظت الصورة في معرض الصور.');
+  });
+
+  Future<void> share(BuildContext button) {
+    // iPad and macOS anchor the share sheet to the button.
+    final box = button.findRenderObject() as RenderBox?;
+    final origin = box == null || !box.hasSize
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
+    return _withBytes((bytes, _) async {
+      final mime = Attachment.fromBytes(bytes).mime;
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(bytes, mimeType: mime)],
+          fileNameOverrides: ['mwapi-image.${mime.split('/').last}'],
+          sharePositionOrigin: origin,
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 4,
+    children: [
+      TextButton.icon(
+        onPressed: busy ? null : save,
+        icon: const Icon(Icons.save_alt_rounded, size: 20),
+        label: const Text('حفظ في المعرض'),
+      ),
+      Builder(
+        builder: (button) => TextButton.icon(
+          onPressed: busy ? null : () => share(button),
+          icon: const Icon(Icons.share_rounded, size: 20),
+          label: const Text('مشاركة'),
+        ),
+      ),
+      ...widget.extra,
+    ],
+  );
+}
+
 /// Shows an SVG drawing from a reply, with buttons to save it to the
 /// gallery as PNG, share it, or show its code.
 class SvgDrawing extends StatefulWidget {
@@ -72,73 +170,6 @@ class SvgDrawing extends StatefulWidget {
 
 class _SvgDrawingState extends State<SvgDrawing> {
   bool showCode = false;
-  bool busy = false;
-  Uint8List? png;
-
-  @override
-  void didUpdateWidget(SvgDrawing old) {
-    super.didUpdateWidget(old);
-    if (old.svg != widget.svg) png = null;
-  }
-
-  void _say(ScaffoldMessengerState? messenger, String text) =>
-      messenger?.showSnackBar(SnackBar(content: Text(text)));
-
-  /// Runs [action] with the PNG, reporting failures in a snack bar.
-  Future<void> _withPng(
-    Future<void> Function(Uint8List png, ScaffoldMessengerState? messenger)
-    action,
-  ) async {
-    if (busy) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    setState(() => busy = true);
-    try {
-      final bytes = png ??= await svgToPng(widget.svg);
-      await action(bytes, messenger);
-    } on GalException catch (e) {
-      _say(
-        messenger,
-        e.type == GalExceptionType.permissionDenied
-            ? 'اسمح للتطبيق بإضافة الصور من إعدادات الجهاز.'
-            : 'تعذّر حفظ الرسمة في المعرض.',
-      );
-    } on ChatError catch (e) {
-      _say(messenger, e.message);
-    } catch (_) {
-      _say(messenger, 'تعذّر تحويل الرسمة إلى صورة.');
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  Future<void> save() => _withPng((bytes, messenger) async {
-    if (!await Gal.hasPermission() && !await Gal.requestPermission()) {
-      _say(messenger, 'اسمح للتطبيق بإضافة الصور من إعدادات الجهاز.');
-      return;
-    }
-    await Gal.putImageBytes(
-      bytes,
-      name: 'mwapi-${DateTime.now().millisecondsSinceEpoch}',
-    );
-    _say(messenger, 'حُفظت الرسمة في معرض الصور.');
-  });
-
-  Future<void> share(BuildContext button) {
-    // iPad and macOS anchor the share sheet to the button.
-    final box = button.findRenderObject() as RenderBox?;
-    final origin = box == null || !box.hasSize
-        ? null
-        : box.localToGlobal(Offset.zero) & box.size;
-    return _withPng((bytes, _) async {
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile.fromData(bytes, mimeType: 'image/png')],
-          fileNameOverrides: ['drawing.png'],
-          sharePositionOrigin: origin,
-        ),
-      );
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -169,21 +200,10 @@ class _SvgDrawingState extends State<SvgDrawing> {
             ),
           ),
         ),
-        Wrap(
-          spacing: 4,
-          children: [
-            TextButton.icon(
-              onPressed: busy ? null : save,
-              icon: const Icon(Icons.save_alt_rounded, size: 20),
-              label: const Text('حفظ في المعرض'),
-            ),
-            Builder(
-              builder: (button) => TextButton.icon(
-                onPressed: busy ? null : () => share(button),
-                icon: const Icon(Icons.share_rounded, size: 20),
-                label: const Text('مشاركة'),
-              ),
-            ),
+        ImageActions(
+          key: ValueKey(widget.svg),
+          () => svgToPng(widget.svg),
+          extra: [
             TextButton.icon(
               onPressed: () => setState(() => showCode = !showCode),
               icon: const Icon(Icons.code_rounded, size: 20),

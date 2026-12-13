@@ -1,18 +1,27 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:http/http.dart' as http;
 
 import 'chat.dart';
 
+/// Image models answer a prompt with a picture from /v1/images/generations.
+bool isImageModel(String model) {
+  final id = model.toLowerCase();
+  return id.startsWith('gpt-image-') ||
+      id.startsWith('dall-e') ||
+      (id.contains('grok') && id.contains('imag'));
+}
+
 class Mwapi {
   Mwapi(this.client, this.key);
   final http.Client client;
   final String key;
 
-  Future<Json> _request(String path, [Json? body]) async {
+  Future<Json> _request(String path, [Json? body, Duration? timeout]) async {
     final request =
         http.Request(
             body == null ? 'GET' : 'POST',
@@ -33,9 +42,10 @@ class Mwapi {
           .send(request)
           .then(http.Response.fromStream)
           .timeout(
-            body == null
-                ? const Duration(seconds: 20)
-                : const Duration(minutes: 3),
+            timeout ??
+                (body == null
+                    ? const Duration(seconds: 20)
+                    : const Duration(minutes: 3)),
           );
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final mime = response.headers['content-type']
@@ -140,6 +150,14 @@ class Mwapi {
   final _chatCompletions = <String>{};
 
   Future<Turn> reply(String model, List<Turn> turns) async {
+    // Sub2API reads PDFs in the Messages format only for Claude. For other
+    // models it drops them there, so they go in the OpenAI format instead.
+    final pdf = turns.any(
+      (t) => t.role == 'user' && (t.attachment?.isPdf ?? false),
+    );
+    if (pdf && !model.toLowerCase().contains('claude')) {
+      return _completions(model, turns);
+    }
     if (!_chatCompletions.contains(model)) {
       try {
         return await _messages(model, turns);
@@ -194,6 +212,69 @@ class Mwapi {
     );
   }
 
+  /// Draws [prompt] with an image model and returns the picture as a reply.
+  Future<Turn> image(String model, String prompt) async {
+    final data = await _request('/v1/images/generations', {
+      'model': model,
+      'prompt': prompt,
+    }, const Duration(minutes: 5));
+    final items = data['data'];
+    final first = items is List && items.isNotEmpty ? items.first : null;
+    final b64 = first is Json ? first['b64_json'] : null;
+    final url = first is Json ? first['url'] : null;
+    final Uint8List bytes;
+    if (b64 is String && b64.isNotEmpty) {
+      try {
+        bytes = base64Decode(b64);
+      } on FormatException {
+        throw const ChatError('وصلت صورة غير صالحة من الخدمة.');
+      }
+    } else if (url is String && Uri.tryParse(url)?.scheme == 'https') {
+      bytes = await _download(Uri.parse(url));
+    } else {
+      throw const ChatError('لم تُرجع الخدمة صورة.');
+    }
+    final Attachment picture;
+    try {
+      picture = Attachment.fromBytes(bytes);
+    } on ChatError {
+      throw const ChatError('وصلت الصورة بصيغة لا يعرضها التطبيق.');
+    }
+    final usage = data['usage'];
+    return _assistant(
+      '',
+      usage is Json ? usage['input_tokens'] : null,
+      usage is Json ? usage['output_tokens'] : null,
+      picture,
+    );
+  }
+
+  Future<Uint8List> _download(Uri url) async {
+    try {
+      final response = await client
+          .get(
+            url,
+            // Only MWAPI itself gets the key, never another host.
+            headers: {
+              if (url.host == 'api.mwapi.dev') 'Authorization': 'Bearer $key',
+            },
+          )
+          .timeout(const Duration(minutes: 1));
+      if (response.statusCode != 200) {
+        throw ChatError(
+          'تعذّر تنزيل الصورة من الخدمة (HTTP ${response.statusCode}).',
+        );
+      }
+      return response.bodyBytes;
+    } on TimeoutException {
+      throw const ChatError('انتهت مهلة تنزيل الصورة.');
+    } on SocketException {
+      throw const ChatError('تعذّر الاتصال. تحقق من الإنترنت.');
+    } on http.ClientException {
+      throw const ChatError('انقطع الاتصال أثناء تنزيل الصورة.');
+    }
+  }
+
   /// Joins the text parts of an Anthropic or OpenAI content list.
   static String _texts(Object? parts) => parts is List
       ? parts
@@ -204,13 +285,19 @@ class Mwapi {
             .join('\n')
       : '';
 
-  static Turn _assistant(String text, Object? input, Object? output) {
-    if (text.trim().isEmpty) {
+  static Turn _assistant(
+    String text,
+    Object? input,
+    Object? output, [
+    Attachment? image,
+  ]) {
+    if (text.trim().isEmpty && image == null) {
       throw const ChatError('لم تُرجع الخدمة رداً نصياً.');
     }
     return Turn(
       'assistant',
       text,
+      attachment: image,
       input: input is num ? input.toInt() : null,
       output: output is num ? output.toInt() : null,
     );
