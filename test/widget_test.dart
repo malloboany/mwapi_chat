@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mwapi_chat/account.dart';
 import 'package:mwapi_chat/chat.dart';
 import 'package:mwapi_chat/conversation.dart';
+import 'package:mwapi_chat/drawing.dart';
 import 'package:mwapi_chat/history.dart';
 import 'package:mwapi_chat/main.dart';
 import 'package:mwapi_chat/markdown.dart';
@@ -399,5 +401,60 @@ void main() {
         .textDirection;
     expect(directionOf('PHP 8.4 adds property hooks.'), TextDirection.ltr);
     expect(directionOf('شكراً'), TextDirection.rtl);
+  });
+  test('only SVG documents in code blocks count as drawings', () {
+    const svg = '<svg viewBox="0 0 10 10"><circle r="4"/></svg>';
+    expect(svgOf(svg, 'svg'), svg);
+    expect(
+      svgOf('<?xml version="1.0"?>\n<!-- duck -->\n$svg\n', 'xml'),
+      '<?xml version="1.0"?>\n<!-- duck -->\n$svg',
+    );
+    expect(svgOf('  $svg', ''), svg);
+    expect(svgOf('<div>$svg</div>', 'html'), isNull);
+    expect(svgOf('print("$svg")', 'python'), isNull);
+    expect(svgOf('<svg viewBox="0 0 10 10">', 'svg'), isNull);
+  });
+
+  test('a drawing becomes a white PNG with its aspect ratio', () async {
+    final png = await svgToPng(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">'
+      '<rect x="10" y="10" width="50" height="50" fill="#ff0000"/></svg>',
+      side: 400,
+    );
+    expect(png.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]);
+    final header = ByteData.sublistView(png, 16, 24);
+    expect(header.getUint32(0), 400);
+    expect(header.getUint32(4), 200);
+  });
+
+  testWidgets('an SVG reply shows the drawing and hides its code', (
+    tester,
+  ) async {
+    const reply =
+        'هذه بطة:\n\n```svg\n<svg xmlns="http://www.w3.org/2000/svg" '
+        'viewBox="0 0 40 40"><circle cx="20" cy="20" r="15" fill="gold"/>'
+        '</svg>\n```\n\n```python\nprint(1)\n```';
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: SingleChildScrollView(child: MarkdownView(reply)),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(SvgPicture), findsOneWidget);
+    expect(find.text('حفظ في المعرض'), findsOneWidget);
+    expect(find.text('مشاركة'), findsOneWidget);
+    expect(find.textContaining('<circle'), findsNothing);
+    expect(find.text('print(1)'), findsOneWidget);
+    await tester.tap(find.text('عرض الكود'));
+    await tester.pump();
+    expect(find.textContaining('<circle'), findsOneWidget);
+    expect(find.byTooltip('نسخ الكود'), findsNWidgets(2));
+    await tester.tap(find.text('إخفاء الكود'));
+    await tester.pump();
+    expect(find.textContaining('<circle'), findsNothing);
   });
 }

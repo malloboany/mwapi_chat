@@ -4,6 +4,8 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>احفظ الرسومات من الردود في معرض الصور.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>اختر صورة لإرسالها في المحادثة.</string>
 	<key>CFBundleDevelopmentRegion</key>

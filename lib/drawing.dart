@@ -1,0 +1,198 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:gal/gal.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'chat.dart';
+
+// Optional XML declaration, doctype and comments, then the <svg> element.
+final _svgStart = RegExp(
+  r'^\s*(<\?xml[^>]*>\s*)?(<!DOCTYPE[^>]*>\s*)?(<!--.*?-->\s*)*<svg[\s>]',
+  caseSensitive: false,
+  dotAll: true,
+);
+
+/// The SVG document in a code block, or null if the block holds other code.
+String? svgOf(String code, String language) {
+  if (!const {'', 'svg', 'xml', 'html'}.contains(language.toLowerCase())) {
+    return null;
+  }
+  if (!_svgStart.hasMatch(code)) return null;
+  final end = code.toLowerCase().lastIndexOf('</svg>');
+  if (end < 0) return null;
+  return code.substring(0, end + '</svg>'.length).trim();
+}
+
+/// Draws [svg] on white, scaled so its longer side is [side] pixels.
+Future<Uint8List> svgToPng(String svg, {int side = 1536}) async {
+  final info = await vg.loadPicture(SvgStringLoader(svg), null);
+  try {
+    var size = info.size;
+    if (size.isEmpty || !size.isFinite) size = const Size(512, 512);
+    final scale = side / math.max(size.width, size.height);
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder)
+      ..drawColor(const Color(0xffffffff), BlendMode.src)
+      ..scale(scale)
+      ..drawPicture(info.picture);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(
+      math.max(1, (size.width * scale).round()),
+      math.max(1, (size.height * scale).round()),
+    );
+    picture.dispose();
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw const ChatError('تعذّر تحويل الرسمة إلى صورة.');
+      return data.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    info.picture.dispose();
+  }
+}
+
+/// Shows an SVG drawing from a reply, with buttons to save it to the
+/// gallery as PNG, share it, or show its code.
+class SvgDrawing extends StatefulWidget {
+  const SvgDrawing(this.svg, {super.key, required this.code});
+  final String svg;
+
+  /// The code block, shown when the user asks for it.
+  final Widget code;
+
+  @override
+  State<SvgDrawing> createState() => _SvgDrawingState();
+}
+
+class _SvgDrawingState extends State<SvgDrawing> {
+  bool showCode = false;
+  bool busy = false;
+  Uint8List? png;
+
+  @override
+  void didUpdateWidget(SvgDrawing old) {
+    super.didUpdateWidget(old);
+    if (old.svg != widget.svg) png = null;
+  }
+
+  void _say(ScaffoldMessengerState? messenger, String text) =>
+      messenger?.showSnackBar(SnackBar(content: Text(text)));
+
+  /// Runs [action] with the PNG, reporting failures in a snack bar.
+  Future<void> _withPng(
+    Future<void> Function(Uint8List png, ScaffoldMessengerState? messenger)
+    action,
+  ) async {
+    if (busy) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() => busy = true);
+    try {
+      final bytes = png ??= await svgToPng(widget.svg);
+      await action(bytes, messenger);
+    } on GalException catch (e) {
+      _say(
+        messenger,
+        e.type == GalExceptionType.permissionDenied
+            ? 'اسمح للتطبيق بإضافة الصور من إعدادات الجهاز.'
+            : 'تعذّر حفظ الرسمة في المعرض.',
+      );
+    } on ChatError catch (e) {
+      _say(messenger, e.message);
+    } catch (_) {
+      _say(messenger, 'تعذّر تحويل الرسمة إلى صورة.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> save() => _withPng((bytes, messenger) async {
+    if (!await Gal.hasPermission() && !await Gal.requestPermission()) {
+      _say(messenger, 'اسمح للتطبيق بإضافة الصور من إعدادات الجهاز.');
+      return;
+    }
+    await Gal.putImageBytes(
+      bytes,
+      name: 'mwapi-${DateTime.now().millisecondsSinceEpoch}',
+    );
+    _say(messenger, 'حُفظت الرسمة في معرض الصور.');
+  });
+
+  Future<void> share(BuildContext button) {
+    // iPad and macOS anchor the share sheet to the button.
+    final box = button.findRenderObject() as RenderBox?;
+    final origin = box == null || !box.hasSize
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
+    return _withPng((bytes, _) async {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(bytes, mimeType: 'image/png')],
+          fileNameOverrides: ['drawing.png'],
+          sharePositionOrigin: origin,
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Container(
+          height: 260,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: SvgPicture.string(
+            widget.svg,
+            fit: BoxFit.contain,
+            semanticsLabel: 'رسمة من الرد',
+            placeholderBuilder: (_) =>
+                const Center(child: CircularProgressIndicator()),
+            errorBuilder: (_, _, _) => Center(
+              child: Text(
+                'تعذّر عرض الرسمة. افتح الكود.',
+                style: TextStyle(color: colors.error),
+              ),
+            ),
+          ),
+        ),
+        Wrap(
+          spacing: 4,
+          children: [
+            TextButton.icon(
+              onPressed: busy ? null : save,
+              icon: const Icon(Icons.save_alt_rounded, size: 20),
+              label: const Text('حفظ في المعرض'),
+            ),
+            Builder(
+              builder: (button) => TextButton.icon(
+                onPressed: busy ? null : () => share(button),
+                icon: const Icon(Icons.share_rounded, size: 20),
+                label: const Text('مشاركة'),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () => setState(() => showCode = !showCode),
+              icon: const Icon(Icons.code_rounded, size: 20),
+              label: Text(showCode ? 'إخفاء الكود' : 'عرض الكود'),
+            ),
+          ],
+        ),
+        if (showCode) widget.code,
+      ],
+    );
+  }
+}

@@ -6,6 +6,8 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'drawing.dart';
+
 /// Renders a model reply written in GitHub-flavoured Markdown: headings,
 /// emphasis, lists, quotes, tables, code blocks and tappable links.
 ///
@@ -310,7 +312,7 @@ class _Builder {
         ? (code.attributes['class'] ?? '').replaceFirst('language-', '')
         : '';
     final text = pre.textContent.replaceFirst(RegExp(r'\n$'), '');
-    return Directionality(
+    final box = Directionality(
       textDirection: TextDirection.ltr,
       child: Container(
         decoration: BoxDecoration(
@@ -346,6 +348,8 @@ class _Builder {
         ),
       ),
     );
+    final drawing = svgOf(text, language);
+    return drawing == null ? box : SvgDrawing(drawing, code: box);
   }
 
   Widget _table(md.Element e, TextStyle style) {
