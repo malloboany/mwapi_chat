@@ -8,6 +8,11 @@ import 'package:http/http.dart' as http;
 
 import 'chat.dart';
 
+/// Whether [key] can be an API key: printable ASCII only. HTTP clients
+/// refuse anything else in a header, such as an Arabic letter typed by
+/// mistake, before the request leaves the device.
+bool isValidKey(String key) => RegExp(r'^[\x21-\x7e]+$').hasMatch(key);
+
 /// Image models answer a prompt with a picture from /v1/images/generations.
 bool isImageModel(String model) {
   final id = model.toLowerCase();
@@ -22,6 +27,12 @@ class Mwapi {
   final String key;
 
   Future<Json> _request(String path, [Json? body, Duration? timeout]) async {
+    if (!isValidKey(key)) {
+      throw const ChatError(
+        'في مفتاح API الحالي أحرف لا تكون في المفاتيح، مثل حرف عربي. '
+        'احذفه من «المفاتيح» وأضفه من جديد.',
+      );
+    }
     final request =
         http.Request(
             body == null ? 'GET' : 'POST',
@@ -37,8 +48,9 @@ class Mwapi {
       request.headers['content-type'] = 'application/json';
       request.bodyBytes = utf8.encode(jsonEncode(body));
     }
+    final http.Response response;
     try {
-      final response = await client
+      response = await client
           .send(request)
           .then(http.Response.fromStream)
           .timeout(
@@ -47,79 +59,6 @@ class Mwapi {
                     ? const Duration(seconds: 20)
                     : const Duration(minutes: 3)),
           );
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        final mime = response.headers['content-type']
-            ?.split(';')
-            .first
-            .trim()
-            .toLowerCase();
-        final challenge = response.headers['cf-mitigated'] == 'challenge';
-        final format = challenge
-            ? 'challenge'
-            : mime == 'text/html'
-            ? 'html'
-            : mime == 'application/json'
-            ? 'json'
-            : 'other';
-        final operation = '${request.method} $path';
-        if (kDebugMode) {
-          debugPrint(
-            'MWAPI $operation HTTP ${response.statusCode} response=$format',
-          );
-        }
-        final label = switch (response.statusCode) {
-          401 => 'لم تقبل الخدمة بيانات الاعتماد.',
-          403 when challenge => 'رفضت طبقة الحماية الطلب وأرسلت صفحة تحقق.',
-          403 => 'رفضت الخدمة الوصول إلى هذا المسار.',
-          402 => 'الرصيد المتاح غير كافٍ.',
-          413 => 'حجم المحادثة كبير. جرّب صورة أصغر أو افتح محادثة جديدة.',
-          429 => 'بلغت حد الاستخدام. حاول لاحقاً.',
-          400 || 404 => 'تحقق من توفر النموذج ودعمه للطلب.',
-          _ => 'تعذّر إكمال الطلب لدى الخدمة.',
-        };
-        // Show the provider's explanation in the app. Keep response content
-        // and credentials out of Logcat, even when the provider echoes input.
-        String? detail;
-        if (!challenge && mime != 'text/html') {
-          try {
-            final payload = jsonDecode(utf8.decode(response.bodyBytes));
-            if (payload is Map) {
-              final error = payload['error'];
-              final message = error is Map ? error['message'] : error;
-              final reason = message is String ? message : payload['message'];
-              if (reason is String && reason.trim().isNotEmpty) {
-                final scrubbed = reason
-                    .replaceAll(key, '•••')
-                    .replaceAll(
-                      RegExp(r'Bearer\s+[^\s,;]+', caseSensitive: false),
-                      'Bearer •••',
-                    )
-                    .replaceAll(RegExp(r'\s+'), ' ')
-                    .trim();
-                detail = scrubbed.length > 220
-                    ? '${scrubbed.substring(0, 220)}…'
-                    : scrubbed;
-              }
-            }
-          } on FormatException {
-            // HTML and plain-text error pages may omit their content type.
-          }
-        }
-        throw ChatError(
-          [
-            label,
-            '$operation (HTTP ${response.statusCode})',
-            ?detail,
-          ].join('\n'),
-          status: response.statusCode,
-          reason: detail,
-        );
-      }
-      final data = jsonDecode(utf8.decode(response.bodyBytes));
-      if (data is! Json) throw const FormatException();
-      return data;
-    } on FormatException {
-      throw const ChatError('وصل رد غير متوقع من الخدمة.');
     } on TimeoutException {
       throw const ChatError(
         'انتهت مهلة الاتصال. قد يكون الطلب وصل إلى الخدمة.',
@@ -128,7 +67,81 @@ class Mwapi {
       throw const ChatError('تعذّر الاتصال. تحقق من الإنترنت.');
     } on http.ClientException {
       throw const ChatError('انقطع الاتصال بالخدمة.');
+    } on FormatException {
+      // The client refused the request itself, so nothing was sent.
+      throw const ChatError('تعذّر تجهيز الطلب. تحقق من مفتاح API.');
     }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final mime = response.headers['content-type']
+          ?.split(';')
+          .first
+          .trim()
+          .toLowerCase();
+      final challenge = response.headers['cf-mitigated'] == 'challenge';
+      final format = challenge
+          ? 'challenge'
+          : mime == 'text/html'
+          ? 'html'
+          : mime == 'application/json'
+          ? 'json'
+          : 'other';
+      final operation = '${request.method} $path';
+      if (kDebugMode) {
+        debugPrint(
+          'MWAPI $operation HTTP ${response.statusCode} response=$format',
+        );
+      }
+      final label = switch (response.statusCode) {
+        401 => 'لم تقبل الخدمة بيانات الاعتماد.',
+        403 when challenge => 'رفضت طبقة الحماية الطلب وأرسلت صفحة تحقق.',
+        403 => 'رفضت الخدمة الوصول إلى هذا المسار.',
+        402 => 'الرصيد المتاح غير كافٍ.',
+        413 => 'حجم المحادثة كبير. جرّب صورة أصغر أو افتح محادثة جديدة.',
+        429 => 'بلغت حد الاستخدام. حاول لاحقاً.',
+        400 || 404 => 'تحقق من توفر النموذج ودعمه للطلب.',
+        _ => 'تعذّر إكمال الطلب لدى الخدمة.',
+      };
+      // Show the provider's explanation in the app. Keep response content
+      // and credentials out of Logcat, even when the provider echoes input.
+      String? detail;
+      if (!challenge && mime != 'text/html') {
+        try {
+          final payload = jsonDecode(utf8.decode(response.bodyBytes));
+          if (payload is Map) {
+            final error = payload['error'];
+            final message = error is Map ? error['message'] : error;
+            final reason = message is String ? message : payload['message'];
+            if (reason is String && reason.trim().isNotEmpty) {
+              final scrubbed = reason
+                  .replaceAll(key, '•••')
+                  .replaceAll(
+                    RegExp(r'Bearer\s+[^\s,;]+', caseSensitive: false),
+                    'Bearer •••',
+                  )
+                  .replaceAll(RegExp(r'\s+'), ' ')
+                  .trim();
+              detail = scrubbed.length > 220
+                  ? '${scrubbed.substring(0, 220)}…'
+                  : scrubbed;
+            }
+          }
+        } on FormatException {
+          // HTML and plain-text error pages may omit their content type.
+        }
+      }
+      throw ChatError(
+        [label, '$operation (HTTP ${response.statusCode})', ?detail].join('\n'),
+        status: response.statusCode,
+        reason: detail,
+      );
+    }
+    try {
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (data is Json) return data;
+    } on FormatException {
+      // Reported below.
+    }
+    throw const ChatError('وصل رد غير متوقع من الخدمة.');
   }
 
   Future<List<String>> models() async {

@@ -1119,14 +1119,21 @@ class _KeysState extends State<_Keys> {
                             : Icons.radio_button_unchecked,
                       ),
                       title: Text(key.name),
-                      subtitle: Text(
-                        [
-                          key.hint,
-                          if (key.model.isNotEmpty) key.model,
-                        ].join('  ·  '),
-                        textDirection: TextDirection.ltr,
-                        textAlign: TextAlign.end,
-                      ),
+                      subtitle: isValidKey(key.secret)
+                          ? Text(
+                              [
+                                key.hint,
+                                if (key.model.isNotEmpty) key.model,
+                              ].join('  ·  '),
+                              textDirection: TextDirection.ltr,
+                              textAlign: TextAlign.end,
+                            )
+                          : Text(
+                              'في المفتاح أحرف غير صالحة. احذفه وأضفه من جديد.',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
                       onTap: busy
                           ? null
                           : () => change(ring.select(key.id), close: true),

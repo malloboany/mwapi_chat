@@ -1004,4 +1004,58 @@ void main() {
     expect(host.ring.keys.last.model, isEmpty);
     expect(find.widgetWithText(TextButton, 'main'), findsOneWidget);
   });
+
+  test('a broken key is named as the problem, not the service', () async {
+    var sent = 0;
+    final broken = Mwapi(
+      MockClient((_) async {
+        sent++;
+        return http.Response('{}', 200);
+      }),
+      'sk-test939و',
+    );
+    await expectLater(
+      broken.reply('claude-test', [const Turn('user', 'hi')]),
+      refused(
+        'في مفتاح API الحالي أحرف لا تكون في المفاتيح، مثل حرف عربي. '
+        'احذفه من «المفاتيح» وأضفه من جديد.',
+      ),
+    );
+    expect(sent, 0);
+
+    final refusing = Mwapi(
+      MockClient((_) async => throw const FormatException('header')),
+      'sk-test',
+    );
+    await expectLater(
+      refusing.models(),
+      refused('تعذّر تجهيز الطلب. تحقق من مفتاح API.'),
+    );
+
+    final garbled = Mwapi(
+      MockClient((_) async => http.Response('<html>ok</html>', 200)),
+      'sk-test',
+    );
+    await expectLater(garbled.models(), refused('وصل رد غير متوقع من الخدمة.'));
+  });
+
+  testWidgets('the keys sheet marks a broken key', (tester) async {
+    final ring = Keyring.empty
+        .add('main', 'main-key')
+        .add('open ai', 'sk-test939و');
+    await tester.pumpWidget(
+      KeyHost(
+        ring.select(ring.keys.first.id),
+        MockClient((_) async => http.Response('{"data":[]}', 200)),
+        MemoryHistory(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'main'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('في المفتاح أحرف غير صالحة. احذفه وأضفه من جديد.'),
+      findsOneWidget,
+    );
+  });
 }

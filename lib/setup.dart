@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'brand.dart';
 import 'chat.dart';
+import 'mwapi.dart';
 
 /// Asks for a key and a name for it. Used on first launch, where the app
 /// needs one key to continue, and to add more keys later.
@@ -43,7 +44,7 @@ class _KeyFormState extends State<KeyForm> {
     }
     // Keys are printable ASCII. A letter typed by mistake, such as an
     // Arabic one from the keyboard, would only fail later.
-    if (!RegExp(r'^[\x21-\x7e]+$').hasMatch(value)) {
+    if (!isValidKey(value)) {
       setState(
         () => error = 'في المفتاح أحرف لا تكون في مفاتيح API. ألصقه من جديد.',
       );
