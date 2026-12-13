@@ -24,7 +24,19 @@ flutter pub get
 flutter run
 ```
 
-للتشغيل على الماك استخدم `flutter run -d macos`. لبناء نسخة Android استخدم `flutter build apk`.
+للتشغيل على الماك استخدم `flutter run -d macos`.
+
+### نسخة Android موقّعة
+
+```sh
+flutter build apk --release
+```
+
+- تخرج النسخة في `build/app/outputs/flutter-apk/app-release.apk`. فيها معماريات arm64-v8a وarmeabi-v7a وx86_64، فتعمل على هواتف Android الحديثة والقديمة والمحاكيات.
+- يوقّعها Gradle بمفتاح الإصدار المذكور في `android/key.properties` (`storeFile` و`keyAlias` وكلمات المرور). الملف والمفتاح خارج git. إذا لم يوجد الملف، تُوقّع بمفتاح التطوير.
+- احتفظ بنسخة احتياطية من ملف المفتاح وكلمة مروره. التحديثات اللاحقة يجب أن تُوقّع بالمفتاح نفسه، وإلا لن تُثبّت فوق النسخة الموجودة.
+- لا يمكن تثبيت نسخة موقّعة بمفتاح الإصدار فوق نسخة تطوير على الجهاز نفسه. احذف نسخة التطوير أولاً، وهذا يحذف المفاتيح والمحادثات المحفوظة فيها.
+- فحص Lint معطّل في بناء الإصدار لأن Lint في Android Gradle Plugin 9.3 يتعطّل مع JDK 17. انظر `android/app/build.gradle.kts`.
 
 ## المحادثات والصور
 
