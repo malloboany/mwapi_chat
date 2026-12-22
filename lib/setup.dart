@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'localization.dart';
 import 'brand.dart';
 import 'chat.dart';
 import 'gateway.dart';
@@ -34,7 +35,9 @@ class _KeyFormState extends State<KeyForm> {
       : null;
   GatewayProtocol protocol = GatewayProtocol.sub2api;
   String? addressError;
-  late final name = TextEditingController(text: widget.suggestedName);
+  late final name = TextEditingController(
+    text: context.tr(widget.suggestedName),
+  );
   bool busy = false;
   String? error;
   @override
@@ -101,13 +104,15 @@ class _KeyFormState extends State<KeyForm> {
                 const BrandLogo(size: 64),
                 const SizedBox(height: 24),
                 Text(
-                  widget.adding ? 'إضافة مفتاح' : 'محادثات MWAPI',
+                  context.tr(widget.adding ? 'إضافة مفتاح' : 'محادثات MWAPI'),
                   style: Theme.of(context).textTheme.headlineMedium
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'اختر الخدمة وألصق مفتاحها. يُحفظ المفتاح في مخزن الجهاز الآمن ويُستخدم فقط مع هذه البوابة.',
+                  context.tr(
+                    'اختر الخدمة وألصق مفتاحها. يُحفظ المفتاح في مخزن الجهاز الآمن ويُستخدم فقط مع هذه البوابة.',
+                  ),
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     height: 1.5,
@@ -117,20 +122,24 @@ class _KeyFormState extends State<KeyForm> {
                 DropdownButtonFormField<int>(
                   initialValue: providerIndex,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'بوابة API'),
+                  decoration: InputDecoration(
+                    labelText: context.tr('بوابة API'),
+                  ),
                   items: [
                     for (var index = 0; index < Gateway.presets.length; index++)
                       DropdownMenuItem(
                         value: index,
                         child: Text(
-                          index == 0
-                              ? 'MWAPI (افتراضي)'
-                              : Gateway.presets[index].name,
+                          context.tr(
+                            index == 0
+                                ? 'MWAPI (افتراضي)'
+                                : Gateway.presets[index].name,
+                          ),
                         ),
                       ),
                     DropdownMenuItem<int>(
                       value: Gateway.presets.length,
-                      child: Text('بوابة مخصصة / Sub2API'),
+                      child: Text(context.tr('بوابة مخصصة / Sub2API')),
                     ),
                   ],
                   onChanged: busy
@@ -154,8 +163,12 @@ class _KeyFormState extends State<KeyForm> {
                     decoration: InputDecoration(
                       labelText: 'Base URL',
                       hintText: 'https://gateway.example.com/v1',
-                      helperText: 'اكتب عنوان API الأساسي بحسب توثيق الخدمة.',
-                      errorText: addressError,
+                      helperText: context.tr(
+                        'اكتب عنوان API الأساسي بحسب توثيق الخدمة.',
+                      ),
+                      errorText: addressError == null
+                          ? null
+                          : context.tr(addressError!),
                     ),
                     onChanged: (_) => setState(() {
                       addressError = null;
@@ -166,14 +179,14 @@ class _KeyFormState extends State<KeyForm> {
                   DropdownButtonFormField<GatewayProtocol>(
                     initialValue: protocol,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'بروتوكول المحادثة',
+                    decoration: InputDecoration(
+                      labelText: context.tr('بروتوكول المحادثة'),
                     ),
                     items: [
                       for (final value in GatewayProtocol.values)
                         DropdownMenuItem(
                           value: value,
-                          child: Text(value.label),
+                          child: Text(context.tr(value.label)),
                         ),
                     ],
                     onChanged: busy
@@ -199,14 +212,16 @@ class _KeyFormState extends State<KeyForm> {
                             mode: LaunchMode.externalApplication,
                           ),
                     icon: const Icon(Icons.open_in_new),
-                    label: const Text('بوابة MWAPI · الحصول على مفتاح'),
+                    label: Text(context.tr('بوابة MWAPI · الحصول على مفتاح')),
                   ),
                 const SizedBox(height: 16),
                 TextField(
                   controller: name,
                   enabled: !busy,
                   maxLength: 30,
-                  decoration: const InputDecoration(labelText: 'اسم المفتاح'),
+                  decoration: InputDecoration(
+                    labelText: context.tr('اسم المفتاح'),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -219,9 +234,9 @@ class _KeyFormState extends State<KeyForm> {
                   onSubmitted: (_) => submit(),
                   decoration: InputDecoration(
                     labelText: 'API Key',
-                    errorText: error,
+                    errorText: error == null ? null : context.tr(error!),
                     suffixIcon: IconButton(
-                      tooltip: 'لصق',
+                      tooltip: context.tr('لصق'),
                       icon: const Icon(Icons.content_paste_outlined),
                       onPressed: busy
                           ? null
@@ -241,7 +256,9 @@ class _KeyFormState extends State<KeyForm> {
                   width: double.infinity,
                   child: FilledButton(
                     onPressed: busy ? null : submit,
-                    child: Text(busy ? 'جارٍ الحفظ…' : 'حفظ ومتابعة'),
+                    child: Text(
+                      context.tr(busy ? 'جارٍ الحفظ…' : 'حفظ ومتابعة'),
+                    ),
                   ),
                 ),
               ],

@@ -1,3 +1,5 @@
+import 'localization.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -163,9 +165,9 @@ class Credit extends StatelessWidget {
     try {
       opened = await launchUrl(profile, mode: LaunchMode.externalApplication);
     } catch (_) {}
-    if (!opened) {
+    if (!opened && context.mounted) {
       messenger?.showSnackBar(
-        const SnackBar(content: Text('تعذّر فتح الرابط.')),
+        SnackBar(content: Text(context.tr('تعذّر فتح الرابط.'))),
       );
     }
   }

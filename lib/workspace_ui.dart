@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'localization.dart';
 import 'chat.dart';
 import 'files.dart';
 import 'history.dart';
@@ -82,11 +83,11 @@ class _MemoryPageState extends State<MemoryPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('الذاكرة')),
+    appBar: AppBar(title: Text(context.tr('الذاكرة'))),
     floatingActionButton: FloatingActionButton.extended(
       onPressed: loading || saving ? null : () => edit(),
       icon: const Icon(Icons.add_rounded),
-      label: const Text('إضافة معلومة'),
+      label: Text(context.tr('إضافة معلومة')),
     ),
     body: loading
         ? const Center(child: CircularProgressIndicator())
@@ -95,9 +96,11 @@ class _MemoryPageState extends State<MemoryPage> {
             children: [
               SwitchListTile(
                 value: enabled,
-                title: const Text('استخدام الذاكرة'),
-                subtitle: const Text(
-                  'يتذكر المساعد التفضيلات والمعلومات المحفوظة عبر المحادثات. تُحفظ على الجهاز وتضاف إلى سياق الرد عند التفعيل.',
+                title: Text(context.tr('استخدام الذاكرة')),
+                subtitle: Text(
+                  context.tr(
+                    'يتذكر المساعد التفضيلات والمعلومات المحفوظة عبر المحادثات. تُحفظ على الجهاز وتضاف إلى سياق الرد عند التفعيل.',
+                  ),
                 ),
                 onChanged: saving
                     ? null
@@ -108,7 +111,7 @@ class _MemoryPageState extends State<MemoryPage> {
                 Padding(
                   padding: const EdgeInsets.all(8),
                   child: Text(
-                    error!,
+                    context.tr(error!),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),
@@ -116,20 +119,22 @@ class _MemoryPageState extends State<MemoryPage> {
                 ),
               const Divider(),
               if (entries.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.all(20),
                   child: Text(
-                    'لا توجد معلومات محفوظة. قل للمساعد «تذكّر أنني…» أو أضف معلومة هنا.',
+                    context.tr(
+                      'لا توجد معلومات محفوظة. قل للمساعد «تذكّر أنني…» أو أضف معلومة هنا.',
+                    ),
                   ),
                 ),
               for (final entry in entries)
                 Card(
                   child: ListTile(
                     title: Text(entry.text),
-                    subtitle: const Text('معلومة محفوظة'),
+                    subtitle: Text(context.tr('معلومة محفوظة')),
                     onTap: saving ? null : () => edit(entry),
                     trailing: IconButton(
-                      tooltip: 'نسيان المعلومة',
+                      tooltip: context.tr('نسيان المعلومة'),
                       icon: const Icon(Icons.delete_outline),
                       onPressed: saving
                           ? null
@@ -161,27 +166,29 @@ class _MemoryEditorState extends State<_MemoryEditor> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.text.isEmpty ? 'إضافة معلومة' : 'تعديل المعلومة'),
+    title: Text(
+      context.tr(widget.text.isEmpty ? 'إضافة معلومة' : 'تعديل المعلومة'),
+    ),
     content: TextField(
       controller: input,
       maxLength: 600,
       minLines: 2,
       maxLines: 5,
       autofocus: true,
-      decoration: const InputDecoration(
-        hintText: 'مثلاً: أفضّل الأمثلة باللغة العربية.',
+      decoration: InputDecoration(
+        hintText: context.tr('مثلاً: أفضّل الأمثلة باللغة العربية.'),
       ),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('إلغاء'),
+        child: Text(context.tr('إلغاء')),
       ),
       FilledButton(
         onPressed: () {
           if (input.text.trim().isNotEmpty) Navigator.pop(context, input.text);
         },
-        child: const Text('حفظ'),
+        child: Text(context.tr('حفظ')),
       ),
     ],
   );
@@ -262,7 +269,7 @@ class _ProjectPageState extends State<ProjectPage> {
     if (!mounted) return;
     setState(() => project = saved);
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('تم حفظ المشروع.')));
+        .showSnackBar(SnackBar(content: Text(context.tr('تم حفظ المشروع.'))));
   });
 
   Future<void> addFile() => act(() async {
@@ -276,18 +283,20 @@ class _ProjectPageState extends State<ProjectPage> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('حذف المشروع؟'),
-        content: const Text(
-          'سيتم حذف تعليمات المشروع وملفاته المشتركة، وستعود المحادثات إلى القائمة العامة.',
+        title: Text(context.tr('حذف المشروع؟')),
+        content: Text(
+          context.tr(
+            'سيتم حذف تعليمات المشروع وملفاته المشتركة، وستعود المحادثات إلى القائمة العامة.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('إلغاء'),
+            child: Text(context.tr('إلغاء')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('حذف'),
+            child: Text(context.tr('حذف')),
           ),
         ],
       ),
@@ -304,11 +313,13 @@ class _ProjectPageState extends State<ProjectPage> {
     canPop: !working,
     child: Scaffold(
       appBar: AppBar(
-        title: Text(project == null ? 'مشروع جديد' : 'إعدادات المشروع'),
+        title: Text(
+          context.tr(project == null ? 'مشروع جديد' : 'إعدادات المشروع'),
+        ),
         actions: [
           if (project != null)
             IconButton(
-              tooltip: 'حذف المشروع',
+              tooltip: context.tr('حذف المشروع'),
               icon: const Icon(Icons.delete_outline),
               onPressed: working ? null : delete,
             ),
@@ -320,7 +331,7 @@ class _ProjectPageState extends State<ProjectPage> {
           TextField(
             controller: title,
             maxLength: 80,
-            decoration: const InputDecoration(labelText: 'اسم المشروع'),
+            decoration: InputDecoration(labelText: context.tr('اسم المشروع')),
             enabled: !working,
           ),
           const SizedBox(height: 12),
@@ -329,9 +340,11 @@ class _ProjectPageState extends State<ProjectPage> {
             maxLength: 6000,
             minLines: 4,
             maxLines: 10,
-            decoration: const InputDecoration(
-              labelText: 'تعليمات مشتركة',
-              hintText: 'طريقة الإجابة، خلفية المشروع أو قواعد العمل…',
+            decoration: InputDecoration(
+              labelText: context.tr('تعليمات مشتركة'),
+              hintText: context.tr(
+                'طريقة الإجابة، خلفية المشروع أو قواعد العمل…',
+              ),
             ),
             enabled: !working,
           ),
@@ -339,13 +352,13 @@ class _ProjectPageState extends State<ProjectPage> {
           FilledButton.icon(
             onPressed: working ? null : save,
             icon: const Icon(Icons.save_outlined),
-            label: const Text('حفظ المشروع'),
+            label: Text(context.tr('حفظ المشروع')),
           ),
           if (error != null)
             Padding(
               padding: const EdgeInsets.all(8),
               child: Text(
-                error!,
+                context.tr(error!),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
@@ -353,20 +366,24 @@ class _ProjectPageState extends State<ProjectPage> {
           if (project != null) ...[
             const SizedBox(height: 24),
             Text(
-              'الملفات المشتركة',
+              context.tr('الملفات المشتركة'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const Text(
-              'تتاح هذه الملفات لمحادثات المشروع مع استرجاع المقاطع المناسبة وتحليل الجداول. الحد 8 ملفات / 15 ميغابايت.',
+            Text(
+              context.tr(
+                'تتاح هذه الملفات لمحادثات المشروع مع استرجاع المقاطع المناسبة وتحليل الجداول. الحد 8 ملفات / 15 ميغابايت.',
+              ),
             ),
             const SizedBox(height: 8),
             for (final file in files)
               ListTile(
                 leading: const Icon(Icons.description_outlined),
-                title: Text(file.attachment.name ?? 'ملف'),
-                subtitle: Text(sizeLabel(file.attachment.bytes.length)),
+                title: Text(file.attachment.name ?? context.tr('ملف')),
+                subtitle: Text(
+                  context.tr(sizeLabel(file.attachment.bytes.length)),
+                ),
                 trailing: IconButton(
-                  tooltip: 'إزالة الملف من المشروع',
+                  tooltip: context.tr('إزالة الملف من المشروع'),
                   onPressed: working
                       ? null
                       : () => act(() async {
@@ -379,7 +396,7 @@ class _ProjectPageState extends State<ProjectPage> {
             OutlinedButton.icon(
               onPressed: working ? null : addFile,
               icon: const Icon(Icons.attach_file),
-              label: const Text('إضافة ملف مشترك'),
+              label: Text(context.tr('إضافة ملف مشترك')),
             ),
           ],
         ],

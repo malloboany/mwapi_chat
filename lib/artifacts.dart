@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import 'localization.dart';
 import 'drawing.dart';
 import 'markdown.dart';
 
@@ -158,12 +159,13 @@ class _ArtifactPageState extends State<ArtifactPage> {
       );
       if (mounted && file != null) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('تم حفظ الملف.')));
+            .showSnackBar(SnackBar(content: Text(context.tr('تم حفظ الملف.'))));
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('تعذّر حفظ الملف.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(context.tr('تعذّر حفظ الملف.'))));
       }
     } finally {
       if (mounted) setState(() => saving = false);
@@ -173,7 +175,7 @@ class _ArtifactPageState extends State<ArtifactPage> {
   Widget _preview() => switch (widget.artifact.kind) {
     'html' =>
       previewError != null
-          ? Center(child: Text(previewError!))
+          ? Center(child: Text(context.tr(previewError!)))
           : web == null
           ? const Center(child: CircularProgressIndicator())
           : WebViewWidget(controller: web!),
@@ -203,21 +205,22 @@ class _ArtifactPageState extends State<ArtifactPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(widget.artifact.label),
+      title: Text(context.tr(widget.artifact.label)),
       actions: [
         IconButton(
-          tooltip: 'نسخ Artifact',
+          tooltip: context.tr('نسخ Artifact'),
           icon: const Icon(Icons.copy_outlined),
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: widget.artifact.code));
             if (context.mounted) {
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(const SnackBar(content: Text('تم النسخ.')));
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(context.tr('تم النسخ.'))));
             }
           },
         ),
         IconButton(
-          tooltip: 'تنزيل الملف',
+          tooltip: context.tr('تنزيل الملف'),
           icon: const Icon(Icons.download_outlined),
           onPressed: saving ? null : save,
         ),
@@ -230,15 +233,15 @@ class _ArtifactPageState extends State<ArtifactPage> {
             Padding(
               padding: const EdgeInsets.all(8),
               child: SegmentedButton<bool>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: true,
-                    label: Text('معاينة'),
+                    label: Text(context.tr('معاينة')),
                     icon: Icon(Icons.visibility_outlined),
                   ),
                   ButtonSegment(
                     value: false,
-                    label: Text('الكود'),
+                    label: Text(context.tr('الكود')),
                     icon: Icon(Icons.code),
                   ),
                 ],

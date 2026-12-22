@@ -6,7 +6,7 @@
 
 **An AI chat client for MWAPI, Sub2API gateways and compatible AI APIs, built with Flutter for Android, iOS and macOS.**
 
-Use your existing MWAPI API keys or connect another compatible gateway to chat with compatible AI models, generate images, search the web, work with files, and organize conversations from your phone or Mac. The app has an Arabic, right-to-left interface and supports conversations in Arabic, English and other languages supported by your model.
+Use your existing MWAPI API keys or connect another compatible gateway to chat with compatible AI models, generate images, search the web, work with files, and organize conversations from your phone or Mac. The app has Arabic (RTL) and English (LTR) interfaces and supports conversations in Arabic, English and other languages supported by your model.
 
 [English](#english) · [العربية](#العربية) · [Get an MWAPI API key](https://api.mwapi.dev/home) · [Sub2API](https://github.com/Wei-Shaw/sub2api) · [Releases](https://github.com/malloboany/mwapi_chat/releases)
 
@@ -34,7 +34,7 @@ MWAPI Chat is an independently maintained client. For upstream gateway documenta
 2. Obtain an MWAPI API key from your account. If you already have a key for the models you want to use, you can reuse it.
 3. Check [GitHub Releases](https://github.com/malloboany/mwapi_chat/releases) for available app builds, or [build from source](#build-from-source).
 4. Open the app with MWAPI selected by default, give your key a recognizable name, and paste it into the setup screen.
-5. Select a model and start chatting. Open the wallet to check the current key's balance and usage.
+5. Select a model and start chatting. Open Settings → Balance and usage to check the current key's balance and usage.
 
 If you use Sub2API, run your own gateway or already use MWAPI, [star this repository](https://github.com/malloboany/mwapi_chat) to follow development, and [open an issue](https://github.com/malloboany/mwapi_chat/issues) to share feedback, request integration support or report a compatibility issue. Please remove credentials and private data from any report.
 
@@ -54,7 +54,7 @@ Open **Gateway settings** in the sidebar, choose a saved connection or add a gat
 
 For a custom connection, enter the service's API Base URL and select Sub2API automatic, OpenAI Chat Completions or Anthropic Messages according to its documentation. A bare Sub2API host receives `/v1` automatically; the other modes use the exact API prefix you enter. Use HTTPS and omit credentials, query parameters and full operation paths such as `/chat/completions`.
 
-Each service requires its own key. The app keeps the gateway associated with the key and uses its credentials only for that gateway. If you continue an existing conversation on another gateway, the app asks before sending its saved context. Model availability, tools, attachments, streaming and image generation vary by service and model; the presets follow the providers' documented interfaces. The wallet is available for Sub2API connections exposing `/v1/usage`. Provider-specific balance APIs and the OpenAI Responses and native Gemini protocols are not currently implemented.
+Each service requires its own key. The app keeps the gateway associated with the key and uses its credentials only for that gateway. If you continue an existing conversation on another gateway, the app asks before sending its saved context. Model availability, tools, attachments, streaming and image generation vary by service and model; the presets follow the providers' documented interfaces. Balance and usage is available in Settings for Sub2API connections exposing `/v1/usage`. Provider-specific balance APIs and the OpenAI Responses and native Gemini protocols are not currently implemented.
 
 ### Features
 
@@ -72,8 +72,12 @@ Each service requires its own key. The app keeps the gateway associated with the
 | Voice | Dictate messages, read replies aloud and conduct turn-based voice conversations |
 | Artifacts | Preview interactive HTML, SVG and Markdown, inspect code and export files |
 | Usage and balance | Check wallet or quota information, request counts, token usage and costs |
-| Local history | Reopen conversations, attachments, partial answers and generated images |
-| Appearance | Arabic RTL interface, language-aware message layout, light and dark themes |
+| Local history and privacy | Reopen or delete conversations and start temporary chats without saved history or memory |
+| Appearance | Arabic RTL and English LTR interfaces, language-aware message layout, light and dark themes |
+
+#### App settings
+
+Open Settings from the home or chat toolbar. Choose Arabic or English under App language. The interface and navigation switch between RTL and LTR, and the choice is restored on launch. Message content remains in its original language. The bottom of Settings displays the installed version and build number and the author's LinkedIn link.
 
 #### API keys and models
 
@@ -96,13 +100,15 @@ Each service requires its own key. The app keeps the gateway associated with the
 
 The general file limit is 10 MB. Legacy `.xls` and `.doc`, PowerPoint, archives, audio and video attachments are currently unsupported.
 
-- Conversations are saved automatically in a local SQLite database. Use the sidebar to start a chat or reopen a saved one. The app opens the most recently active conversation on restart.
-- Streaming uses server-sent events (SSE) where supported. Regular JSON responses also work. Stop a request during generation or web search to retain a partial reply. If a connection fails, your message stays in the history. A stream that only sends keepalive pings times out after five minutes without model events. You can retry with streaming or select a retry without streaming to request a regular JSON response. Each retry may incur another charge. Debug builds log request phases, timing and event counts without logging conversation or credential values.
+- Conversations are saved automatically in a local SQLite database. Every launch opens the home screen with new chat, temporary chat, projects, and saved history; the sidebar offers the same navigation. Tap a project name to manage its instructions and shared files, or use its chat or temporary-chat icon to start a new conversation in that project.
+- Delete individual conversations from the history, or use Settings → Delete all conversations to clear general and project conversations together. Both actions ask for confirmation. Shared project files, saved memories, projects and keys are preserved.
+- Temporary (Incognito) chats keep their turns, attachments and replies in the running app only. They do not read or update saved memory, in general chats or projects. A temporary project chat can still use that project's instructions and shared files. Returning home, opening another chat or closing the app discards the temporary conversation. The selected API gateway and any enabled web tools still receive the applicable request data.
+- Streaming uses server-sent events (SSE) where supported. Regular JSON responses also work. Stop a request during generation or web search to retain a partial reply. In regular chats, your messages stay in the history if a connection fails. A stream that only sends keepalive pings times out after five minutes without model events. You can retry with streaming or select a retry without streaming to request a regular JSON response. Each retry may incur another charge. Debug builds log request phases, timing and event counts without logging conversation or credential values.
 
 #### Image generation and SVG drawings
 
 - Supported image-model IDs include `gpt-image-*`, `dall-e-*` and Grok image models. These generate an image through `POST /v1/images/generations` and require a gateway exposing a compatible image-generation endpoint. On MWAPI, use an OpenAI or Grok group with image-generation permissions.
-- Generated images appear in the chat with save and share controls, and are retained in history. Later model requests contain a text placeholder for each generated image.
+- Generated images appear in the chat with save and share controls, and are retained in regular conversation history. Later model requests contain a text placeholder for each generated image.
 - SVG code returned in a reply can be rendered as a drawing. View its original code, share it or save it as a PNG with a white background. Saving may require photo or storage permissions depending on the platform.
 
 #### Web search and live tools
@@ -121,14 +127,14 @@ The general file limit is 10 MB. Legacy `.xls` and `.doc`, PowerPoint, archives,
 
 #### Memory, projects, voice and Artifacts
 
-- **Memory.** Enable or disable memory from the sidebar, and add, edit or forget entries. Supported models can also update memory at your request. Saved entries live in the app's local database and are included in model context when memory is enabled. Manual management remains available for models without memory tool support.
+- **Memory.** Enable or disable memory from the sidebar, and add, edit or forget entries. Supported models can also update memory at your request. Saved entries live in the app's local database and are included in regular chat context when memory is enabled. Manual management remains available for models without memory tool support.
 - **Projects.** Create projects with a name, shared instructions and up to eight reference files totaling 15 MB. Start or move conversations into a project to use those references in replies. Deleting a project removes its instructions and references and returns its conversations to the general list.
-- **Voice.** Use the microphone for dictation, edit the recognized text and send it. The headset starts a turn-based voice session using speech recognition, model replies and system text-to-speech. Choose Arabic or English for speech, or read a saved reply aloud. Availability depends on platform speech services, installed languages and microphone permissions. On Android, if a voice or speech engine is unavailable, open **Voice setup and language download** from the error message. It offers shortcuts to text-to-speech settings, the voice-data installer, and [Google's speech engine on Google Play](https://play.google.com/store/apps/details?id=com.google.android.tts). On Samsung, the manual path is Settings → General management → Text-to-speech → Preferred engine settings → Install voice data. Select Arabic, return to MWAPI Chat and tap the reply's speaker icon again.
+- **Voice.** Use the microphone for dictation, edit the recognized text and send it. The headset starts a turn-based voice session using speech recognition, model replies and system text-to-speech. Settings → Voice and speech lets you choose Arabic or English for dictation, and automatic language detection, Arabic or English for reading replies aloud. These preferences are saved on the device. Availability depends on platform speech services, installed languages and microphone permissions. On Android, Settings → Voice and speech always offers shortcuts to text-to-speech settings, the voice-data installer, and [Google's speech engine on Google Play](https://play.google.com/store/apps/details?id=com.google.android.tts). The same controls are available in **Voice setup and language downloads** when a voice is unavailable. On Apple devices, manage system voices through device accessibility and speech settings. On Samsung, the manual path is Settings → General management → Text-to-speech → Preferred engine settings → Install voice data. Select Arabic, return to MWAPI Chat and tap the reply's speaker icon again.
 - **Artifacts.** Open generated HTML pages and Markdown documents from cards, or open an Artifact from a code block. Preview HTML, SVG and Markdown, view or copy the code, and save files. HTML previews run in an isolated WebView with local JavaScript and restrictions on network access, navigation and file access. Artifact content is retained with the conversation.
 
 #### Balance and usage
 
-For Sub2API connections, the wallet fetches `GET /v1/usage` with the selected key. Depending on the gateway response, it shows balance, available quota, spending limits, expiration, daily and total requests, tokens and costs. Replies also display input/output token counts when the model returns them.
+For Sub2API connections, Settings → Balance and usage fetches `GET /v1/usage` with the selected key. Depending on the gateway response, it shows balance, available quota, spending limits, expiration, daily and total requests, tokens and costs. Replies also display input/output token counts when the model returns them.
 
 ### Gateway API integration
 
@@ -177,7 +183,7 @@ Run the local automated tests:
 flutter test
 ```
 
-Tests use local mock responses. To try your account with the real service, enter your key in the app, open the wallet and send a message with a supported model.
+Tests use local mock responses. To try your account with the real service, enter your key in the app, open Settings → Balance and usage, and send a message with a supported model.
 
 ### Privacy and repository security
 
@@ -203,7 +209,7 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 
 **محادثات MWAPI — تطبيق ذكاء اصطناعي لمنظومة MWAPI وSub2API وبوابات API المتوافقة، مبني باستخدام Flutter لأجهزة Android وiOS وmacOS.**
 
-استخدم مفاتيح MWAPI الموجودة لديك أو اتصل ببوابة أخرى متوافقة للدردشة مع نماذج الذكاء الاصطناعي، وتوليد الصور، والبحث في الإنترنت، والعمل على الملفات والمشاريع مباشرةً من الهاتف أو الماك. يدعم التطبيق واجهة عربية من اليمين إلى اليسار والمحادثات بالعربية والإنجليزية وغيرها من اللغات التي يدعمها النموذج.
+استخدم مفاتيح MWAPI الموجودة لديك أو اتصل ببوابة أخرى متوافقة للدردشة مع نماذج الذكاء الاصطناعي، وتوليد الصور، والبحث في الإنترنت، والعمل على الملفات والمشاريع مباشرةً من الهاتف أو الماك. يدعم التطبيق واجهة عربية من اليمين إلى اليسار وواجهة إنجليزية من اليسار إلى اليمين والمحادثات بالعربية والإنجليزية وغيرها من اللغات التي يدعمها النموذج.
 
 [English](#english) · [الحصول على مفتاح MWAPI](https://api.mwapi.dev/home) · [مشروع Sub2API](https://github.com/Wei-Shaw/sub2api) · [إصدارات التطبيق](https://github.com/malloboany/mwapi_chat/releases)
 
@@ -229,7 +235,7 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 2. احصل على مفتاح MWAPI من حسابك. يمكنك استخدام مفتاحك الحالي إذا كان يسمح بالوصول إلى النماذج التي تريدها.
 3. راجع [إصدارات GitHub](https://github.com/malloboany/mwapi_chat/releases) لمعرفة النسخ المتاحة، أو [ابنِ التطبيق من الكود المصدري](#البناء-من-الكود-المصدري).
 4. افتح التطبيق مع تحديد MWAPI افتراضياً، واختر اسماً واضحاً لمفتاحك، ثم ألصقه في شاشة البداية.
-5. اختر النموذج وابدأ المحادثة. افتح المحفظة لمراجعة الرصيد والاستخدام للمفتاح الحالي.
+5. اختر النموذج وابدأ المحادثة. افتح الإعدادات ← الرصيد والاستخدام لمراجعتهما للمفتاح الحالي.
 
 إذا كنت تستخدم MWAPI أو تدير خدمة Sub2API خاصة بك، [تابع المستودع وضع نجمة له](https://github.com/malloboany/mwapi_chat) لمتابعة التطوير، و[افتح Issue](https://github.com/malloboany/mwapi_chat/issues) لمشاركة اقتراحاتك أو طلب دعم التكامل أو الإبلاغ عن مشكلات التوافق. احذف بيانات الاعتماد والمعلومات الخاصة من أي بلاغ قبل نشره.
 
@@ -249,7 +255,7 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 
 لإعداد بوابة مخصصة، أدخل عنوان API الأساسي واختر Sub2API تلقائي أو OpenAI Chat Completions أو Anthropic Messages بحسب توثيق الخدمة. يُضاف `/v1` تلقائياً إلى عنوان Sub2API دون مسار، بينما تستخدم الأوضاع الأخرى المسار الأساسي كما تدخلُه. استخدم HTTPS دون بيانات اعتماد في العنوان أو معاملات استعلام أو مسار طلب كامل مثل `/chat/completions`.
 
-تحتاج كل خدمة إلى مفتاحها الخاص. يحتفظ التطبيق بعنوان البوابة لكل مفتاح ويستخدم بيانات اعتماده معها فقط. عند متابعة محادثة محفوظة عبر بوابة أخرى، يطلب التطبيق تأكيد إرسال سياقها السابق. تختلف إتاحة النماذج والأدوات والمرفقات والبث وتوليد الصور بحسب الخدمة والنموذج، وتستند الإعدادات الجاهزة إلى توثيق الخدمات. تتاح المحفظة لاتصالات Sub2API التي توفر `/v1/usage`. واجهات الرصيد الخاصة بالخدمات وبروتوكولا OpenAI Responses وGemini الأصلي غير مدعومة حالياً.
+تحتاج كل خدمة إلى مفتاحها الخاص. يحتفظ التطبيق بعنوان البوابة لكل مفتاح ويستخدم بيانات اعتماده معها فقط. عند متابعة محادثة محفوظة عبر بوابة أخرى، يطلب التطبيق تأكيد إرسال سياقها السابق. تختلف إتاحة النماذج والأدوات والمرفقات والبث وتوليد الصور بحسب الخدمة والنموذج، وتستند الإعدادات الجاهزة إلى توثيق الخدمات. يتاح الرصيد والاستخدام ضمن الإعدادات لاتصالات Sub2API التي توفر `/v1/usage`. واجهات الرصيد الخاصة بالخدمات وبروتوكولا OpenAI Responses وGemini الأصلي غير مدعومة حالياً.
 
 ### الميزات
 
@@ -267,8 +273,12 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 | الصوت | إملاء الرسائل وقراءة الردود وإجراء محادثات صوتية بتبادل الأدوار |
 | Artifacts | معاينة HTML التفاعلي وSVG وMarkdown وعرض الكود وتصدير الملفات |
 | الرصيد والاستخدام | مراجعة المحفظة والحصص والطلبات والرموز والتكاليف |
-| السجل المحلي | العودة إلى المحادثات والمرفقات والردود الجزئية والصور المولدة |
-| الشكل | واجهة عربية واتجاه النص بحسب اللغة ووضع فاتح وداكن |
+| السجل المحلي والخصوصية | العودة إلى المحادثات أو حذفها وبدء محادثات مؤقتة دون حفظ السجل أو الذاكرة |
+| الشكل | واجهة عربية RTL وإنجليزية LTR واتجاه النص بحسب اللغة ووضع فاتح وداكن |
+
+#### إعدادات التطبيق
+
+افتح الإعدادات من شريط الصفحة الرئيسية أو المحادثة. اختر العربية أو الإنجليزية من لغة التطبيق، فتتبدّل الواجهة والتنقل بين RTL وLTR، ويُستعاد اختيارك عند التشغيل التالي. يظل محتوى الرسائل بلغته الأصلية. يظهر في أسفل الإعدادات رقم نسخة التطبيق المثبتة ورقم البناء ورابط المطوّر على LinkedIn.
 
 #### المفاتيح والنماذج
 
@@ -291,13 +301,15 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 
 الحد العام للملفات 10 ميغابايت. صيغ `xls` و`doc` القديمة وPowerPoint والملفات المضغوطة والصوت والفيديو غير مدعومة حالياً كمرفقات.
 
-- يحفظ التطبيق المحادثات تلقائياً في قاعدة SQLite محلية. من القائمة الجانبية يمكنك بدء محادثة جديدة أو العودة إلى محادثة محفوظة. عند إعادة تشغيل التطبيق تظهر آخر محادثة نشطة.
-- تظهر الردود تدريجياً عبر SSE عند دعمه. يدعم التطبيق أيضاً الردود بصيغة JSON العادية. يمكن إيقاف الطلب أثناء الرد أو البحث مع حفظ الإجابة الجزئية. عند انقطاع الاتصال تبقى رسالتك محفوظة. ينتهي انتظار البث بعد خمس دقائق متواصلة دون أحداث من النموذج حتى لو استمرت نبضات الاتصال. يمكنك إعادة الطلب مع البث أو اختيار إعادة الطلب بدون بث للحصول على استجابة JSON عادية. قد تُحتسب كل إعادة طلب كطلب جديد. تسجل نسخ التطوير مراحل الطلب وتوقيته وعدد أحداث البث دون تسجيل محتوى المحادثة أو قيم بيانات الاعتماد.
+- يحفظ التطبيق المحادثات تلقائياً في قاعدة SQLite محلية. عند كل تشغيل تظهر الصفحة الرئيسية وفيها محادثة جديدة ومحادثة مؤقتة والمشاريع والسجل المحفوظ، وتوفر القائمة الجانبية خيارات التنقل نفسها. اضغط اسم المشروع لإدارة تعليماته وملفاته المشتركة، أو استخدم أيقونة المحادثة أو المحادثة المؤقتة لبدء محادثة جديدة ضمنه.
+- يمكن حذف محادثة من السجل، أو استخدام الإعدادات ← حذف جميع المحادثات لمسح المحادثات العامة ومحادثات المشاريع معاً. يتطلب الخياران تأكيداً، وتبقى المشاريع وملفاتها المشتركة والذكريات والمفاتيح محفوظة.
+- تحتفظ المحادثات المؤقتة (Incognito) بالرسائل والمرفقات والردود أثناء تشغيل التطبيق فقط. لا تقرأ الذاكرة المحفوظة أو تحدّثها، سواء في المحادثات العامة أو المشاريع. تستطيع محادثة المشروع المؤقتة استخدام تعليمات المشروع وملفاته المشتركة. تُحذف المحادثة المؤقتة عند العودة للرئيسية أو فتح محادثة أخرى أو إغلاق التطبيق. تستقبل بوابة API المختارة وأدوات الويب المفعّلة بيانات الطلب اللازمة كالمعتاد.
+- تظهر الردود تدريجياً عبر SSE عند دعمه. يدعم التطبيق أيضاً الردود بصيغة JSON العادية. يمكن إيقاف الطلب أثناء الرد أو البحث والاحتفاظ بالإجابة الجزئية. في المحادثات العادية تبقى رسالتك محفوظة عند انقطاع الاتصال. ينتهي انتظار البث بعد خمس دقائق متواصلة دون أحداث من النموذج حتى لو استمرت نبضات الاتصال. يمكنك إعادة الطلب مع البث أو اختيار إعادة الطلب بدون بث للحصول على استجابة JSON عادية. قد تُحتسب كل إعادة طلب كطلب جديد. تسجل نسخ التطوير مراحل الطلب وتوقيته وعدد أحداث البث دون تسجيل محتوى المحادثة أو قيم بيانات الاعتماد.
 
 #### توليد الصور ورسومات SVG
 
 - تدعم ميزة توليد الصور معرّفات مثل `gpt-image-*` و`dall-e-*` ونماذج صور Grok عبر `POST /v1/images/generations`، بشرط أن توفر البوابة مسار توليد صور متوافقاً. في MWAPI يلزم مفتاح من مجموعة OpenAI أو Grok تتيح توليد الصور.
-- تظهر الصور الناتجة في المحادثة مع أزرار الحفظ والمشاركة، وتُحفظ في السجل. تُستبدل الصورة المولّدة في سياق الطلبات اللاحقة بوصف نصي يشير إلى وجودها.
+- تظهر الصور الناتجة في المحادثة مع أزرار الحفظ والمشاركة، وتُحفظ في سجل المحادثات العادية. تُستبدل الصورة المولّدة في سياق الطلبات اللاحقة بوصف نصي يشير إلى وجودها.
 - يعرض التطبيق كود SVG الصادر في الرد كرسمة قابلة للعرض والمشاركة أو الحفظ بصيغة PNG بخلفية بيضاء، مع إمكانية فتح الكود الأصلي. قد يتطلب الحفظ إذن الصور أو التخزين بحسب النظام.
 
 #### البحث في الإنترنت والأدوات المباشرة
@@ -316,14 +328,14 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 
 #### الذاكرة والمشاريع والصوت والـ Artifacts
 
-- **الذاكرة.** فعّلها أو عطّلها من القائمة الجانبية، وأضف المعلومات أو عدّلها أو انسها. يمكن للنماذج الداعمة للأدوات تحديث الذاكرة بطلبك. تُحفظ المعلومات في قاعدة بيانات التطبيق المحلية وتُرسل ضمن سياق النموذج عند تفعيلها. تبقى الإدارة اليدوية متاحة للنماذج التي لا تدعم أدوات الذاكرة.
+- **الذاكرة.** فعّلها أو عطّلها من القائمة الجانبية، وأضف المعلومات أو عدّلها أو انسها. يمكن للنماذج الداعمة للأدوات تحديث الذاكرة بطلبك. تُحفظ المعلومات في قاعدة بيانات التطبيق المحلية وتُرسل ضمن سياق المحادثات العادية عند تفعيلها. تبقى الإدارة اليدوية متاحة للنماذج التي لا تدعم أدوات الذاكرة.
 - **المشاريع.** أنشئ مشروعاً باسم وتعليمات مشتركة وما يصل إلى ثمانية ملفات مرجعية بمجموع 15 ميغابايت. ابدأ أو انقل المحادثات إلى المشروع للاستفادة من المراجع. حذف المشروع يزيل تعليماته ومراجعه ويعيد محادثاته إلى القائمة العامة.
-- **الصوت.** استخدم زر الميكروفون لإملاء الرسالة وتحريرها قبل إرسالها. تبدأ سماعة الرأس محادثة صوتية بتبادل الأدوار عبر التعرّف على الكلام وإرسال الطلب وقراءة الرد بخدمات النظام. يمكنك اختيار العربية أو الإنجليزية أو قراءة رد محفوظ بصوت مسموع. تتحدد الإتاحة بخدمات النظام واللغات المثبتة وإذن الميكروفون. على Android، عند تعذّر قراءة النص بسبب غياب الصوت أو المحرك، افتح **إعداد الصوت وتحميل اللغة** من رسالة الخطأ. تظهر اختصارات إلى إعدادات النطق وتثبيت بيانات الصوت و[محرك Google على متجر Google Play](https://play.google.com/store/apps/details?id=com.google.android.tts). على Samsung يمكنك أيضاً الانتقال إلى الإعدادات ← الإدارة العامة ← تحويل النص إلى كلام ← إعدادات المحرك المفضل ← تثبيت بيانات الصوت. اختر العربية ثم عد إلى التطبيق واضغط أيقونة قراءة الرد مجدداً.
-- **Artifacts.** افتح صفحات HTML التفاعلية ومستندات Markdown من البطاقات، أو افتح Artifact من الكود. تتيح الشاشة معاينة HTML وSVG وMarkdown وعرض الكود ونسخه وحفظ الملفات. تعمل معاينة HTML في WebView معزول مع JavaScript محلي وقيود على طلبات الشبكة والتنقل والملفات. يُحفظ المحتوى مع المحادثة.
+- **الصوت.** استخدم زر الميكروفون لإملاء الرسالة وتحريرها قبل إرسالها. تبدأ سماعة الرأس محادثة صوتية بتبادل الأدوار عبر التعرّف على الكلام وإرسال الطلب وقراءة الرد بخدمات النظام. من الإعدادات ← الصوت والنطق اختر العربية أو الإنجليزية للإملاء، والتحديد التلقائي أو العربية أو الإنجليزية لقراءة الردود. تُحفظ هذه التفضيلات على الجهاز. تتحدد الإتاحة بخدمات النظام واللغات المثبتة وإذن الميكروفون. على Android، تظهر ضمن الإعدادات ← الصوت والنطق اختصارات دائمة إلى إعدادات النطق وتثبيت بيانات الصوت و[محرك Google على متجر Google Play](https://play.google.com/store/apps/details?id=com.google.android.tts). تتوفر الخيارات نفسها من **إعداد الصوت وتحميل اللغة** عند تعذّر القراءة. على أجهزة Apple تُدار أصوات النظام من إعدادات تسهيلات الاستخدام والصوت. على Samsung يمكنك أيضاً الانتقال إلى الإعدادات ← الإدارة العامة ← تحويل النص إلى كلام ← إعدادات المحرك المفضل ← تثبيت بيانات الصوت. اختر العربية ثم عد إلى التطبيق واضغط أيقونة قراءة الرد مجدداً.
+- **Artifacts.** افتح صفحات HTML التفاعلية ومستندات Markdown من البطاقات، أو افتح Artifact من الكود. تتيح الشاشة معاينة HTML وSVG وMarkdown وعرض الكود ونسخه وحفظ الملفات. تعمل معاينة HTML في WebView معزول مع JavaScript محلي وقيود على طلبات الشبكة والتنقل والملفات. يُحفظ المحتوى مع المحادثات العادية.
 
 #### الرصيد والاستخدام
 
-في اتصالات Sub2API، يستعلم زر المحفظة من `GET /v1/usage` باستخدام المفتاح المحدد. يعرض الرصيد أو الحصة المتبقية وحدود الإنفاق وتاريخ الصلاحية وطلبات اليوم والإجمالي والرموز والتكاليف بحسب الحقول التي ترسلها البوابة. تظهر رموز الإدخال والإخراج تحت الرد إذا أعادها النموذج.
+في اتصالات Sub2API، يستعلم خيار الإعدادات ← الرصيد والاستخدام من `GET /v1/usage` باستخدام المفتاح المحدد. يعرض الرصيد أو الحصة المتبقية وحدود الإنفاق وتاريخ الصلاحية وطلبات اليوم والإجمالي والرموز والتكاليف بحسب الحقول التي ترسلها البوابة. تظهر رموز الإدخال والإخراج تحت الرد إذا أعادها النموذج.
 
 ### التكامل البرمجي مع البوابة
 
@@ -388,7 +400,7 @@ flutter test
 
 </div>
 
-تستخدم الاختبارات ردوداً محلية تجريبية. لتجربة الخدمة الفعلية بحسابك، أدخل مفتاحك داخل التطبيق وافتح المحفظة وأرسل رسالة باستخدام نموذج مدعوم.
+تستخدم الاختبارات ردوداً محلية تجريبية. لتجربة الخدمة الفعلية بحسابك، أدخل مفتاحك داخل التطبيق وافتح الإعدادات ← الرصيد والاستخدام وأرسل رسالة باستخدام نموذج مدعوم.
 
 ### الخصوصية وأمان المستودع
 

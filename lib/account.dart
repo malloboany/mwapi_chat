@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'localization.dart';
 import 'chat.dart';
 import 'mwapi.dart';
 
@@ -81,9 +82,11 @@ class _UsagePageState extends State<UsagePage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        widget.name == null
-            ? 'الرصيد والاستخدام'
-            : 'الرصيد والاستخدام · ${widget.name}',
+        context.tr(
+          widget.name == null
+              ? 'الرصيد والاستخدام'
+              : 'الرصيد والاستخدام · ${widget.name}',
+        ),
       ),
     ),
     body: Center(
@@ -103,16 +106,18 @@ class _UsagePageState extends State<UsagePage> {
                 const SizedBox(height: 20),
                 if (state.hasError)
                   Text(
-                    'تعذّر جلب بيانات الاستخدام. ${state.error is ChatError ? state.error : ''}',
+                    '${context.tr('تعذّر جلب بيانات الاستخدام.')} ${state.error is ChatError ? context.tr(state.error.toString()) : ''}',
                   ),
                 if (!state.hasError && rows.isEmpty)
-                  const Text(
-                    'لم ترسل الخدمة بيانات رصيد أو استخدام لهذا المفتاح.',
+                  Text(
+                    context.tr(
+                      'لم ترسل الخدمة بيانات رصيد أو استخدام لهذا المفتاح.',
+                    ),
                   ),
                 for (final entry in rows.entries)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(entry.key),
+                    title: Text(context.tr(entry.key)),
                     trailing: Text(
                       entry.value,
                       textDirection: TextDirection.ltr,
@@ -124,7 +129,7 @@ class _UsagePageState extends State<UsagePage> {
                     result = widget.api.usage();
                   }),
                   icon: const Icon(Icons.refresh),
-                  label: const Text('تحديث'),
+                  label: Text(context.tr('تحديث')),
                 ),
               ],
             );

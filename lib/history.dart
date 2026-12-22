@@ -78,6 +78,17 @@ class History {
     return messages;
   }
 
+  Future<void> deleteThread(int id) => db.transaction((tx) async {
+    await tx.delete('turns', where: 'chat = ?', whereArgs: [id]);
+    await tx.delete('threads', where: 'id = ?', whereArgs: [id]);
+  });
+
+  /// Delete conversations in every project and the general history atomically.
+  Future<void> deleteAllThreads() => db.transaction((tx) async {
+    await tx.delete('turns');
+    await tx.delete('threads');
+  });
+
   Future<Thread> append(
     Thread? current,
     String model,
@@ -106,13 +117,16 @@ class History {
           'key': keyId,
           'project': projectId,
         });
-    await tx.insert('turns', turn.toRow(id));
-    await tx.update(
+    final updated = await tx.update(
       'threads',
       {'updated': now, 'model': model, 'key': keyId},
       where: 'id = ?',
       whereArgs: [id],
     );
+    if (updated == 0) {
+      throw const ChatError('تم حذف المحادثة. افتح محادثة جديدة.');
+    }
+    await tx.insert('turns', turn.toRow(id));
     return Thread(
       id,
       title,

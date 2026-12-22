@@ -26,6 +26,8 @@ import 'package:mwapi_chat/markdown.dart';
 import 'package:mwapi_chat/mwapi.dart';
 import 'package:mwapi_chat/setup.dart';
 import 'package:mwapi_chat/workspace.dart';
+import 'package:mwapi_chat/preferences.dart';
+import 'package:mwapi_chat/localization.dart';
 import 'package:sqflite/sqflite.dart';
 
 class MemoryHistory implements History {
@@ -41,7 +43,9 @@ class MemoryHistory implements History {
     Turn turn, {
     int? projectId,
   }) async {
-    final id = current?.id ?? items.length + 1;
+    final id =
+        current?.id ??
+        items.keys.fold(0, (highest, id) => id > highest ? id : highest) + 1;
     final thread = Thread(
       id,
       current?.title ?? turn.text,
@@ -59,6 +63,18 @@ class MemoryHistory implements History {
       items.values.toList().reversed.toList();
   @override
   Future<List<Turn>> turns(int id) async => [...messages[id]!];
+  @override
+  Future<void> deleteThread(int id) async {
+    items.remove(id);
+    messages.remove(id);
+  }
+
+  @override
+  Future<void> deleteAllThreads() async {
+    items.clear();
+    messages.clear();
+  }
+
   final projectItems = <ChatProject>[];
   final memoryItems = <MemoryEntry>[];
   final shared = <int, List<ProjectFile>>{};
@@ -157,14 +173,22 @@ class KeyHost extends StatefulWidget {
 
 class KeyHostState extends State<KeyHost> {
   late Keyring ring = widget.ring;
+  AppPreferences preferences = const AppPreferences();
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    theme: Brand.theme(widget.dark ? Brightness.dark : Brightness.light),
-    home: Conversation(
-      keys: ring,
-      saveKeys: (next) async => setState(() => ring = next),
-      client: widget.client,
-      history: Future.value(widget.store),
+  Widget build(BuildContext context) => PreferencesScope(
+    preferences: preferences,
+    save: (next) async => setState(() => preferences = next),
+    child: MaterialApp(
+      locale: preferences.locale,
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: Brand.theme(widget.dark ? Brightness.dark : Brightness.light),
+      home: Conversation(
+        keys: ring,
+        saveKeys: (next) async => setState(() => ring = next),
+        client: widget.client,
+        history: Future.value(widget.store),
+      ),
     ),
   );
 }
@@ -172,6 +196,11 @@ class KeyHostState extends State<KeyHost> {
 /// A 1×1 PNG.
 const pixel =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+Future<void> beginChat(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, 'محادثة جديدة'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -410,6 +439,7 @@ void main() {
       KeyHost(Keyring.empty.add('', 'sample'), api.client, store),
     );
     await tester.pumpAndSettle();
+    await beginChat(tester);
     await tester.enterText(find.byType(TextField), 'first');
     await tester.tap(find.byTooltip('إرسال'));
     await tester.pumpAndSettle();
@@ -427,6 +457,14 @@ void main() {
     expect(find.text('reply 3'), findsOneWidget);
     await tester.tap(find.byType(DrawerButton));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.widgetWithText(ListTile, 'first'),
+      100,
+      scrollable: find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(Scrollable),
+      ),
+    );
     await tester.tap(find.widgetWithText(ListTile, 'first'));
     await tester.pumpAndSettle();
     expect(find.text('reply 2'), findsOneWidget);
@@ -759,6 +797,7 @@ void main() {
       KeyHost(Keyring.empty.add('Claude', 'claude-key'), client, store),
     );
     await tester.pumpAndSettle();
+    await beginChat(tester);
     expect(find.text('claude-test'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'hi');
     await tester.tap(find.byTooltip('إرسال'));
@@ -813,6 +852,14 @@ void main() {
     // The first chat brings its own key back.
     await tester.tap(find.byType(DrawerButton));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.widgetWithText(ListTile, 'hi'),
+      100,
+      scrollable: find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(Scrollable),
+      ),
+    );
     await tester.tap(find.widgetWithText(ListTile, 'hi'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextButton, 'Claude'), findsOneWidget);
@@ -839,6 +886,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await beginChat(tester);
     Future<void> openRename() async {
       await tester.tap(find.byType(PopupMenuButton<String>));
       await tester.pumpAndSettle();
@@ -887,6 +935,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await beginChat(tester);
       expect(find.text('شو حابب تسأل؟'), findsOneWidget);
       expect(find.widgetWithText(TextButton, 'Claude'), findsOneWidget);
       await tester.tap(find.byType(DrawerButton));
@@ -1077,6 +1126,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await beginChat(tester);
     await tester.tap(find.byTooltip('إرفاق'));
     await tester.pumpAndSettle();
     expect(find.text('صورة من المعرض'), findsOneWidget);
@@ -1127,6 +1177,9 @@ void main() {
     );
     await tester.pumpWidget(KeyHost(ring, client, store));
     await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.widgetWithText(ListTile, 'old'));
+    await tester.pumpAndSettle();
     final host = tester.state<KeyHostState>(find.byType(KeyHost));
     expect(host.ring.active!.name, 'main');
     expect(host.ring.active!.model, 'claude-old');
@@ -1159,6 +1212,7 @@ void main() {
         KeyHost(Keyring.empty.add('Claude', 'key'), client, store),
       );
       await tester.pumpAndSettle();
+      await beginChat(tester);
       await tester.tap(find.text('ويب تلقائي'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('إيقاف الويب'));
@@ -1226,8 +1280,6 @@ void main() {
     expect(find.text('Prefers examples'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DrawerButton));
-    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('مشروع جديد'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'My project');
@@ -1237,9 +1289,13 @@ void main() {
     expect(store.projectItems.single.name, 'My project');
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DrawerButton));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('My project'));
+    await tester.pumpAndSettle();
+    expect(find.text('إعدادات المشروع'), findsOneWidget);
+    expect(find.text('الملفات المشتركة'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('محادثة جديدة في My project'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Hello');
     await tester.tap(find.byTooltip('إرسال'));
@@ -1248,6 +1304,254 @@ void main() {
     expect(requestBody!['system'], contains('Prefers examples'));
     expect(store.items.values.single.projectId, store.projectItems.single.id);
   });
+
+  testWidgets('temporary chats isolate history and memory in both scopes', (
+    tester,
+  ) async {
+    final store = MemoryHistory()..memoryActive = true;
+    await store.remember('Saved preference');
+    final project = await store.saveProject(
+      null,
+      'Atlas',
+      'Use Atlas instructions',
+    );
+    await store.addProjectFile(
+      project.id,
+      readFile('notes.txt', bytesOf('Shared reference')),
+    );
+    final bodies = <Json>[];
+    final client = MockClient((request) async {
+      if (request.url.path == '/v1/models') {
+        return http.Response('{"data":[{"id":"claude-test"}]}', 200);
+      }
+      bodies.add(jsonDecode(request.body) as Json);
+      return http.Response('{"content":[{"type":"text","text":"done"}]}', 200);
+    });
+    await tester.pumpWidget(
+      KeyHost(Keyring.empty.add('Claude', 'key'), client, store),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> sendText(String prompt) async {
+      await tester.enterText(find.byType(TextField), prompt);
+      await tester.tap(find.byTooltip('إرسال'));
+      await tester.pumpAndSettle();
+      expect(find.text('done'), findsOneWidget);
+    }
+
+    await tester.tap(
+      find.widgetWithText(OutlinedButton, 'محادثة مؤقتة · Incognito'),
+    );
+    await tester.pumpAndSettle();
+    await sendText('Remember general private fact');
+    expect(store.items, isEmpty);
+    expect(store.messages, isEmpty);
+    expect(bodies.last['system'], isNot(contains('Saved preference')));
+    expect(
+      jsonEncode(bodies.last['tools']),
+      isNot(contains('remember_memory')),
+    );
+    await tester.tap(find.byTooltip('الرئيسية'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remember general private fact'), findsNothing);
+
+    await tester.tap(find.byTooltip('محادثة مؤقتة في Atlas'));
+    await tester.pumpAndSettle();
+    await sendText('Remember project private fact');
+    expect(store.items, isEmpty);
+    expect(store.messages, isEmpty);
+    expect(store.memoryItems.single.text, 'Saved preference');
+    expect(bodies.last['system'], contains('Use Atlas instructions'));
+    expect(jsonEncode(bodies.last['messages']), contains('Shared reference'));
+    expect(bodies.last['system'], isNot(contains('Saved preference')));
+    expect(
+      jsonEncode(bodies.last['tools']),
+      isNot(contains('remember_memory')),
+    );
+
+    await tester.tap(find.byTooltip('الرئيسية'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('محادثة جديدة في Atlas'));
+    await tester.pumpAndSettle();
+    await sendText('Normal project message');
+    expect(store.items.values.single.projectId, project.id);
+    expect(store.messages.values.single, hasLength(2));
+    expect(bodies.last['system'], contains('Saved preference'));
+    expect(jsonEncode(bodies.last['tools']), contains('remember_memory'));
+    expect(jsonEncode(bodies.last), isNot(contains('private fact')));
+  });
+
+  testWidgets(
+    'delete one chat and then clear all without deleting project data',
+    (tester) async {
+      final store = MemoryHistory()..memoryActive = true;
+      await store.remember('Preference');
+      final project = await store.saveProject(null, 'Atlas', '');
+      await store.addProjectFile(
+        project.id,
+        readFile('notes.txt', bytesOf('Reference')),
+      );
+      final ring = Keyring.empty.add('Claude', 'key');
+      await store.append(
+        null,
+        'claude-test',
+        ring.active!.id,
+        const Turn('user', 'General chat'),
+      );
+      await store.append(
+        null,
+        'claude-test',
+        ring.active!.id,
+        const Turn('user', 'Project chat'),
+        projectId: project.id,
+      );
+      final client = MockClient(
+        (_) async => http.Response('{"data":[{"id":"claude-test"}]}', 200),
+      );
+      await tester.pumpWidget(KeyHost(ring, client, store));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+
+      final delete = find.byTooltip('حذف General chat');
+      await tester.ensureVisible(delete);
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إلغاء'));
+      await tester.pumpAndSettle();
+      expect(store.items, hasLength(2));
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'حذف'));
+      await tester.pumpAndSettle();
+      expect(store.items.values.single.title, 'Project chat');
+      expect(store.messages, hasLength(1));
+      expect(find.text('General chat'), findsNothing);
+
+      await tester.tap(find.byTooltip('الإعدادات'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('حذف جميع المحادثات'));
+      await tester.tap(find.text('حذف جميع المحادثات'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'حذف'));
+      await tester.pumpAndSettle();
+      expect(store.items, isEmpty);
+      expect(store.messages, isEmpty);
+      expect(store.projectItems.single.id, project.id);
+      expect(store.shared[project.id], hasLength(1));
+      expect(store.memoryItems.single.text, 'Preference');
+      expect(find.text('Project chat'), findsNothing);
+      expect(find.text('Atlas'), findsOneWidget);
+    },
+  );
+
+  test('preferences round trip and invalid values fall back to defaults', () {
+    final preferences = AppPreferences.decode(
+      const AppPreferences(
+        language: 'en',
+        dictationLanguage: 'en-US',
+        readingLanguage: 'ar',
+      ).encode(),
+    );
+    expect(preferences.language, 'en');
+    expect(preferences.dictationLanguage, 'en-US');
+    expect(preferences.readingLanguage, 'ar');
+    expect(AppPreferences.decode('invalid').language, 'ar');
+    expect(
+      AppPreferences.decode('{"language":"xx","readingLanguage":"xx"}')
+          .readingLanguage,
+      'auto',
+    );
+    expect(translate('مراجع الملفات (4)', 'en'), 'File references (4)');
+    expect(
+      translate(
+        'بلغت حد الاستخدام. حاول لاحقاً.\nGET /v1/usage (HTTP 429)',
+        'en',
+      ),
+      'Usage limit reached. Try again later.\nGET /v1/usage (HTTP 429)',
+    );
+  });
+
+  testWidgets(
+    'settings switches locale, shows version and opens usage and voice',
+    (tester) async {
+      const app = MethodChannel('mwapi/app');
+      const voice = MethodChannel('mwapi/voice');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final voiceCalls = <String>[];
+      messenger.setMockMethodCallHandler(app, (_) async => '1.4.0 (6)');
+      messenger.setMockMethodCallHandler(voice, (call) async {
+        voiceCalls.add(call.method);
+        return true;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(app, null);
+        messenger.setMockMethodCallHandler(voice, null);
+      });
+      final requests = <String>[];
+      final client = MockClient((request) async {
+        requests.add(request.url.path);
+        return request.url.path == '/v1/usage'
+            ? http.Response('{"balance":25}', 200)
+            : http.Response('{"data":[{"id":"claude-test"}]}', 200);
+      });
+      await tester.pumpWidget(
+        KeyHost(Keyring.empty.add('Claude', 'key'), client, MemoryHistory()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('الرصيد والاستخدام'), findsNothing);
+      expect(
+        Directionality.of(tester.element(find.text('محادثة جديدة'))),
+        TextDirection.rtl,
+      );
+      await tester.tap(find.byTooltip('الإعدادات'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('English').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Settings'), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.text('Settings'))),
+        TextDirection.ltr,
+      );
+      await tester.tap(find.text('Balance and usage'));
+      await tester.pumpAndSettle();
+      expect(requests, contains('/v1/usage'));
+      expect(find.text('Wallet balance'), findsOneWidget);
+      expect(find.text('25.0000 USD'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Voice and speech'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dictation language'), findsOneWidget);
+      expect(find.text('Read-aloud language'), findsOneWidget);
+      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('English').last);
+      await tester.pumpAndSettle();
+      final host = tester.state<KeyHostState>(find.byType(KeyHost));
+      expect(host.preferences.dictationLanguage, 'en-US');
+      await tester.ensureVisible(find.text('Open speech settings'));
+      await tester.tap(find.text('Open speech settings'));
+      await tester.pumpAndSettle();
+      expect(voiceCalls, contains('openTtsSettings'));
+
+      await tester.scrollUntilVisible(find.text('Version 1.4.0 (6)'), 150);
+      expect(find.text('m.alloboany'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('New chat'), findsOneWidget);
+      expect(find.text('Temporary chat · Incognito'), findsOneWidget);
+      await tester.tap(find.text('New chat'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Send'), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.byType(TextField))),
+        TextDirection.ltr,
+      );
+    },
+  );
 
   test('artifact HTML has an isolated local preview policy', () {
     final source =
@@ -1302,6 +1606,7 @@ void main() {
       KeyHost(Keyring.empty.add('Claude', 'key'), client, MemoryHistory()),
     );
     await tester.pumpAndSettle();
+    await beginChat(tester);
     await tester.tap(find.byTooltip('إملاء صوتي'));
     await tester.pumpAndSettle();
     expect(id, isNotNull);
@@ -1366,6 +1671,9 @@ void main() {
         (_) async => http.Response('{"data":[{"id":"claude-test"}]}', 200),
       );
       await tester.pumpWidget(KeyHost(ring, client, store));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.widgetWithText(ListTile, 'مرحبا'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('قراءة الرد صوتياً'));
       await tester.pumpAndSettle();
@@ -1439,6 +1747,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await beginChat(tester);
     await tester.tap(find.widgetWithText(TextButton, 'main'));
     await tester.pumpAndSettle();
     expect(

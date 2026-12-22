@@ -6,6 +6,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'localization.dart';
 import 'drawing.dart';
 import 'artifacts.dart';
 
@@ -80,7 +81,7 @@ class _MarkdownViewState extends State<MarkdownView> {
     if (uri == null ||
         !const {'http', 'https', 'mailto'}.contains(uri.scheme.toLowerCase())) {
       messenger?.showSnackBar(
-        const SnackBar(content: Text('لا يمكن فتح هذا الرابط.')),
+        SnackBar(content: Text(context.tr('لا يمكن فتح هذا الرابط.'))),
       );
       return;
     }
@@ -90,9 +91,9 @@ class _MarkdownViewState extends State<MarkdownView> {
     } on PlatformException {
       opened = false;
     }
-    if (!opened) {
+    if (!opened && mounted) {
       messenger?.showSnackBar(
-        const SnackBar(content: Text('تعذّر فتح الرابط.')),
+        SnackBar(content: Text(context.tr('تعذّر فتح الرابط.'))),
       );
     }
   }
@@ -336,10 +337,12 @@ class _Builder {
             color: colors.primary,
           ),
           title: Text(
-            artifact.label,
+            context.tr(artifact.label),
             style: base.copyWith(fontWeight: FontWeight.w600),
           ),
-          subtitle: Text('معاينة · ${artifact.extension.toUpperCase()}'),
+          subtitle: Text(
+            context.tr('معاينة · ${artifact.extension.toUpperCase()}'),
+          ),
           trailing: const Icon(Icons.open_in_new_rounded),
           onTap: openArtifact,
         ),
@@ -371,11 +374,11 @@ class _Builder {
                   ),
                   if (artifacts)
                     IconButton(
-                      tooltip: 'فتح Artifact',
+                      tooltip: context.tr('فتح Artifact'),
                       icon: const Icon(Icons.open_in_new_rounded, size: 19),
                       onPressed: openArtifact,
                     ),
-                  CopyButton(text, tooltip: 'نسخ الكود'),
+                  CopyButton(text, tooltip: context.tr('نسخ الكود')),
                 ],
               ),
             ),
@@ -514,7 +517,7 @@ class _Builder {
         if (node.tag == 'img') {
           final alt = node.attributes['alt'] ?? '';
           yield TextSpan(
-            text: alt.isEmpty ? 'صورة' : alt,
+            text: alt.isEmpty ? context.tr('صورة') : alt,
             style: linkStyle,
             recognizer: recognizer,
           );
@@ -566,7 +569,7 @@ class _CopyButtonState extends State<CopyButton> {
 
   @override
   Widget build(BuildContext context) => IconButton(
-    tooltip: copied ? 'تم النسخ' : widget.tooltip,
+    tooltip: context.tr(copied ? 'تم النسخ' : widget.tooltip),
     visualDensity: VisualDensity.compact,
     iconSize: 18,
     onPressed: copy,

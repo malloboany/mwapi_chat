@@ -7,6 +7,7 @@ import 'package:gal/gal.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'localization.dart';
 import 'chat.dart';
 
 // Optional XML declaration, doctype and comments, then the <svg> element.
@@ -75,8 +76,11 @@ class _ImageActionsState extends State<ImageActions> {
   bool busy = false;
   Uint8List? bytes;
 
-  void _say(ScaffoldMessengerState? messenger, String text) =>
-      messenger?.showSnackBar(SnackBar(content: Text(text)));
+  void _say(ScaffoldMessengerState? messenger, String text) {
+    if (mounted) {
+      messenger?.showSnackBar(SnackBar(content: Text(context.tr(text))));
+    }
+  }
 
   /// Runs [action] with the picture, reporting failures in a snack bar.
   Future<void> _withBytes(
@@ -141,13 +145,13 @@ class _ImageActionsState extends State<ImageActions> {
       TextButton.icon(
         onPressed: busy ? null : save,
         icon: const Icon(Icons.save_alt_rounded, size: 20),
-        label: const Text('حفظ في المعرض'),
+        label: Text(context.tr('حفظ في المعرض')),
       ),
       Builder(
         builder: (button) => TextButton.icon(
           onPressed: busy ? null : () => share(button),
           icon: const Icon(Icons.share_rounded, size: 20),
-          label: const Text('مشاركة'),
+          label: Text(context.tr('مشاركة')),
         ),
       ),
       ...widget.extra,
@@ -189,12 +193,12 @@ class _SvgDrawingState extends State<SvgDrawing> {
           child: SvgPicture.string(
             widget.svg,
             fit: BoxFit.contain,
-            semanticsLabel: 'رسمة من الرد',
+            semanticsLabel: context.tr('رسمة من الرد'),
             placeholderBuilder: (_) =>
                 const Center(child: CircularProgressIndicator()),
             errorBuilder: (_, _, _) => Center(
               child: Text(
-                'تعذّر عرض الرسمة. افتح الكود.',
+                context.tr('تعذّر عرض الرسمة. افتح الكود.'),
                 style: TextStyle(color: colors.error),
               ),
             ),
@@ -207,7 +211,7 @@ class _SvgDrawingState extends State<SvgDrawing> {
             TextButton.icon(
               onPressed: () => setState(() => showCode = !showCode),
               icon: const Icon(Icons.code_rounded, size: 20),
-              label: Text(showCode ? 'إخفاء الكود' : 'عرض الكود'),
+              label: Text(context.tr(showCode ? 'إخفاء الكود' : 'عرض الكود')),
             ),
           ],
         ),

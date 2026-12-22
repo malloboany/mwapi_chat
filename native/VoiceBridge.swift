@@ -11,6 +11,7 @@ import FlutterMacOS
 final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
   private let channel: FlutterMethodChannel
   private let files: FlutterMethodChannel
+  private let app: FlutterMethodChannel
   private let engine = AVAudioEngine()
   private let synth = AVSpeechSynthesizer()
   private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -25,8 +26,15 @@ final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Senda
   init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "mwapi/voice", binaryMessenger: messenger)
     files = FlutterMethodChannel(name: "mwapi/files", binaryMessenger: messenger)
+    app = FlutterMethodChannel(name: "mwapi/app", binaryMessenger: messenger)
     super.init()
     synth.delegate = self
+    app.setMethodCallHandler { call, result in
+      guard call.method == "version" else { result(FlutterMethodNotImplemented); return }
+      let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+      let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+      result(build.isEmpty ? version : "\(version) (\(build))")
+    }
     files.setMethodCallHandler { call, result in
       guard call.method == "extractPdfText" else { result(FlutterMethodNotImplemented); return }
       guard let bytes = call.arguments as? FlutterStandardTypedData, bytes.data.count <= 10 * 1024 * 1024 else { result(nil); return }

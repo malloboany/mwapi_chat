@@ -38,6 +38,16 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mwapi/app").setMethodCallHandler { call, result ->
+            if (call.method != "version") {
+                result.notImplemented()
+            } else {
+                @Suppress("DEPRECATION")
+                val info = packageManager.getPackageInfo(packageName, 0)
+                val build = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+                result.success("${info.versionName} ($build)")
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mwapi/files").setMethodCallHandler { call, result ->
             if (call.method != "extractPdfText") {
                 result.notImplemented()

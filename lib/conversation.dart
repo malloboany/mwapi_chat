@@ -1,13 +1,12 @@
 import 'dart:async';
 
 import 'package:http/http.dart' as http;
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'localization.dart';
 import 'account.dart';
 import 'brand.dart';
 import 'chat.dart';
@@ -19,6 +18,8 @@ import 'keys.dart';
 import 'markdown.dart';
 import 'mwapi.dart';
 import 'setup.dart';
+import 'settings.dart';
+import 'preferences.dart';
 import 'web_tools.dart';
 import 'workspace.dart';
 import 'workspace_ui.dart';
@@ -61,22 +62,24 @@ class _ConversationState extends State<Conversation>
     with WidgetsBindingObserver {
   final draft = TextEditingController();
   final scroller = ScrollController();
+  final scaffoldKey = GlobalKey<ScaffoldState>();
   final picker = ImagePicker();
   VoiceService? voice;
   VoiceService get speech =>
       voice ??= VoiceService(onText: receiveSpeech, onError: speechError);
   bool listening = false, speaking = false, voiceMode = false;
-  String voiceLanguage = 'ar-SY';
+  String get voiceLanguage => context.preferences.dictationLanguage;
   String voicePrefix = '';
   int playbackGeneration = 0;
   List<Thread> threads = [];
   List<ChatProject> projects = [];
   int? projectId;
+  bool onHome = true, temporary = false;
+  int conversationGeneration = 0;
+  String? temporaryGatewayBase;
   bool memoryEnabled = true;
   ChatProject? get activeProject =>
       projects.where((project) => project.id == projectId).firstOrNull;
-  List<Thread> get visibleThreads =>
-      threads.where((thread) => thread.projectId == projectId).toList();
   List<Turn> turns = [];
   List<String> models = [];
   Thread? current;
@@ -181,84 +184,8 @@ class _ConversationState extends State<Conversation>
       ? error.message!
       : 'خدمة الصوت غير متاحة على هذا الجهاز.';
 
-  Future<void> showVoiceSetupHelp() async {
-    final language = voiceSetupLanguage;
-    if (language == null) return;
-    final arabic = language.startsWith('ar');
-    final action = await showDialog<String>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        scrollable: true,
-        title: Text(arabic ? 'إعداد الصوت العربي' : 'إعداد قراءة النصوص'),
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          spacing: 10,
-          children: [
-            const Text(
-              'افتح إعدادات تحويل النص إلى كلام واختر محركاً يدعم اللغة، مثل محرك Google.',
-            ),
-            Text(
-              'من إعدادات المحرك اختر «تثبيت بيانات الصوت» ونزّل ${arabic ? 'اللغة العربية' : 'اللغة الإنجليزية'}.',
-            ),
-            const Text(
-              'على أجهزة Samsung: الإعدادات ← الإدارة العامة ← تحويل النص إلى كلام.',
-            ),
-            const Text(
-              'بعد تثبيت الصوت، ارجع إلى المحادثة واضغط زر قراءة الرد مجدداً.',
-            ),
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(dialog, 'settings'),
-              icon: const Icon(Icons.settings_outlined),
-              label: const Text('فتح إعدادات النطق'),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.pop(dialog, 'install'),
-              icon: const Icon(Icons.download_outlined),
-              label: const Text('تثبيت بيانات الصوت'),
-            ),
-            TextButton.icon(
-              onPressed: () => Navigator.pop(dialog, 'google'),
-              icon: const Icon(Icons.shop_outlined),
-              label: const Text('تثبيت أو تحديث محرك Google'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('إغلاق'),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || action == null) return;
-    var opened = false;
-    try {
-      opened = switch (action) {
-        'settings' => await VoiceService.openTtsSettings(),
-        'install' => await VoiceService.installTtsData(),
-        'google' => await launchUrl(
-          Uri.https('play.google.com', '/store/apps/details', {
-            'id': 'com.google.android.tts',
-          }),
-          mode: LaunchMode.externalApplication,
-        ),
-        _ => false,
-      };
-    } catch (_) {
-      // The instructions remain available if the device cannot open the link.
-    }
-    if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'تعذّر فتح الصفحة. ابحث في إعدادات الجهاز عن «تحويل النص إلى كلام»، أو عن Speech Recognition & Synthesis في Google Play.',
-          ),
-        ),
-      );
-    }
-  }
+  Future<void> showVoiceSetupHelp() =>
+      showVoiceSettings(context, failedLanguage: voiceSetupLanguage);
 
   void receiveSpeech(String text, bool complete) {
     if (!mounted || !listening) return;
@@ -364,19 +291,22 @@ class _ConversationState extends State<Conversation>
     });
     bool finished = false;
     final prose = spokenText(text);
-    final message = prose.isEmpty && resume ? 'تم إعداد المحتوى.' : text;
-    final language =
-        RegExp(r'[\u0600-\u06ff]').hasMatch(prose.isEmpty ? message : prose)
-        ? 'ar'
-        : 'en-US';
+    final message = prose.isEmpty && resume
+        ? context.tr('تم إعداد المحتوى.')
+        : text;
+    final readingLanguage = context.preferences.readingLanguage;
+    final language = readingLanguage == 'auto'
+        ? (RegExp(r'[\u0600-\u06ff]').hasMatch(prose.isEmpty ? message : prose)
+              ? 'ar'
+              : 'en-US')
+        : readingLanguage;
     try {
       finished = await speech.speak(message, language);
     } catch (e) {
       if (mounted && generation == playbackGeneration) {
         setState(() {
           error = voiceError(e);
-          if (defaultTargetPlatform == TargetPlatform.android &&
-              e is PlatformException &&
+          if (e is PlatformException &&
               const {
                 'language',
                 'language_missing',
@@ -410,21 +340,13 @@ class _ConversationState extends State<Conversation>
       final items = await store.threads();
       final savedProjects = await store.projects();
       final savedMemoryEnabled = await store.memoryEnabled();
-      final thread = items.firstOrNull;
-      final messages = thread == null ? <Turn>[] : await store.turns(thread.id);
       if (!mounted) return;
       setState(() {
         threads = items;
         projects = savedProjects;
         memoryEnabled = savedMemoryEnabled;
-        projectId = thread?.projectId;
-        current = thread;
-        turns = messages;
-        if (thread != null) model = thread.model;
         loading = false;
       });
-      if (thread != null) await follow(thread);
-      scrollDown();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -435,6 +357,13 @@ class _ConversationState extends State<Conversation>
       }
     }
   }
+
+  String preferredModel(List<String> ids) =>
+      ids.where((id) => id.contains('sonnet')).firstOrNull ??
+      ids.where((id) => id.contains('claude')).firstOrNull ??
+      ids.where((id) => !isImageModel(id)).firstOrNull ??
+      ids.firstOrNull ??
+      '';
 
   Future<List<String>> loadModels() async {
     final source = api;
@@ -447,15 +376,12 @@ class _ConversationState extends State<Conversation>
           models = ids;
           modelError = null;
           if (chosen) {
-            model =
-                ids.where((id) => id.contains('sonnet')).firstOrNull ??
-                ids.where((id) => id.contains('claude')).firstOrNull ??
-                ids.where((id) => !isImageModel(id)).firstOrNull ??
-                ids.firstOrNull ??
-                '';
+            model = preferredModel(ids);
           }
         });
-        if (chosen && model.isNotEmpty) quietly(ring.setModel(key.id, model));
+        if (chosen && model.isNotEmpty && !temporary) {
+          quietly(ring.setModel(key.id, model));
+        }
       }
       return ids;
     } on ChatError catch (e) {
@@ -479,7 +405,7 @@ class _ConversationState extends State<Conversation>
     if (mounted && selected != null) {
       if (isImageModel(selected)) endVoiceMode();
       setState(() => model = selected);
-      quietly(ring.setModel(key.id, selected));
+      if (!temporary) quietly(ring.setModel(key.id, selected));
     }
   }
 
@@ -529,30 +455,76 @@ class _ConversationState extends State<Conversation>
     }
   }
 
-  Future<void> openThread(Thread? thread) async {
-    Navigator.pop(context);
-    await activateThread(thread);
+  void closeDrawer() {
+    if (scaffoldKey.currentState?.isDrawerOpen == true) {
+      scaffoldKey.currentState?.closeDrawer();
+    }
   }
 
-  Future<void> activateThread(Thread? thread) async {
+  /// Clears all in-memory state before entering a new session. Temporary
+  /// conversations are never assigned a database thread ID.
+  void resetConversation({
+    required bool home,
+    bool privateChat = false,
+    int? project,
+  }) {
+    conversationGeneration++;
+    onHome = home;
+    temporary = privateChat;
+    temporaryGatewayBase = null;
+    current = null;
+    projectId = project;
+    turns = [];
+    attachment = null;
+    unsavedReply = null;
+    streamedText = '';
+    replyStatus = null;
+    replyAbort = null;
+    voicePrefix = '';
+    draft.clear();
+    error = home && storageFailed
+        ? 'تعذّر فتح سجل المحادثات على الجهاز.'
+        : null;
+    model = key.model.isNotEmpty ? key.model : preferredModel(models);
+  }
+
+  void showHome() {
+    closeDrawer();
+    if (locked || unsavedReply != null) return;
+    endVoiceMode();
+    setState(() => resetConversation(home: true));
+  }
+
+  void startChat({int? project, bool privateChat = false}) {
+    closeDrawer();
+    if (locked || unsavedReply != null || (storageFailed && !privateChat)) {
+      return;
+    }
+    endVoiceMode();
+    setState(
+      () => resetConversation(
+        home: false,
+        privateChat: privateChat,
+        project: project,
+      ),
+    );
+  }
+
+  Future<void> openThread(Thread thread) async {
+    closeDrawer();
     if (locked || unsavedReply != null) return;
     endVoiceMode();
     setState(() => loading = true);
     try {
-      final items = thread == null
-          ? <Turn>[]
-          : await (await widget.history).turns(thread.id);
+      final items = await (await widget.history).turns(thread.id);
       if (!mounted) return;
       setState(() {
+        resetConversation(home: false, project: thread.projectId);
         current = thread;
-        if (thread != null) projectId = thread.projectId;
         turns = items;
-        if (thread != null) model = thread.model;
-        attachment = null;
-        error = null;
-        draft.clear();
+        model = thread.model;
       });
-      if (thread != null) await follow(thread);
+      await follow(thread);
       scrollDown();
     } catch (_) {
       if (mounted) setState(() => error = 'تعذّرت قراءة المحادثة.');
@@ -563,6 +535,7 @@ class _ConversationState extends State<Conversation>
 
   /// Asks whether to attach a picture from the gallery or any file.
   Future<void> attach() async {
+    final generation = conversationGeneration;
     final file = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
@@ -574,14 +547,14 @@ class _ConversationState extends State<Conversation>
             children: [
               ListTile(
                 leading: const Icon(Icons.photo_library_outlined),
-                title: const Text('صورة من المعرض'),
+                title: Text(context.tr('صورة من المعرض')),
                 onTap: () => Navigator.pop(context, false),
               ),
               ListTile(
                 leading: const Icon(Icons.attach_file_rounded),
-                title: const Text('ملف'),
-                subtitle: const Text(
-                  'PDF أو Word أو Excel أو CSV أو نص أو صورة',
+                title: Text(context.tr('ملف')),
+                subtitle: Text(
+                  context.tr('PDF أو Word أو Excel أو CSV أو نص أو صورة'),
                 ),
                 onTap: () => Navigator.pop(context, true),
               ),
@@ -590,7 +563,12 @@ class _ConversationState extends State<Conversation>
         ),
       ),
     );
-    if (file == null || !mounted) return;
+    if (file == null ||
+        !mounted ||
+        locked ||
+        generation != conversationGeneration) {
+      return;
+    }
     setState(() => working = true);
     try {
       final picked = file ? await widget.pickFile() : await pickPhoto();
@@ -616,6 +594,7 @@ class _ConversationState extends State<Conversation>
   }
 
   Future<Attachment?> pickPhoto() async {
+    if (temporary) return pickAttachment(imagesOnly: true);
     final file = await picker.pickImage(
       source: ImageSource.gallery,
       maxWidth: 2048,
@@ -631,6 +610,12 @@ class _ConversationState extends State<Conversation>
   }
 
   Future<void> append(Turn turn) async {
+    if (temporary) {
+      if (!mounted) return;
+      setState(() => turns = [...turns, turn]);
+      scrollDown();
+      return;
+    }
     final thread = await (await widget.history).append(
       current,
       model,
@@ -647,15 +632,6 @@ class _ConversationState extends State<Conversation>
     scrollDown();
   }
 
-  Future<void> chooseProject(int? id) async {
-    Navigator.pop(context);
-    if (locked || unsavedReply != null) return;
-    setState(() => projectId = id);
-    await activateThread(
-      threads.where((thread) => thread.projectId == id).firstOrNull,
-    );
-  }
-
   Future<void> refreshWorkspace() async {
     final store = await widget.history;
     final updatedProjects = await store.projects();
@@ -666,9 +642,17 @@ class _ConversationState extends State<Conversation>
       projects = updatedProjects;
       threads = updatedThreads;
       memoryEnabled = updatedMemory;
-      current = updatedThreads
-          .where((thread) => thread.id == current?.id)
-          .firstOrNull;
+      if (current != null) {
+        final refreshed = updatedThreads
+            .where((thread) => thread.id == current?.id)
+            .firstOrNull;
+        if (refreshed == null) {
+          resetConversation(home: true);
+        } else {
+          current = refreshed;
+          projectId = refreshed.projectId;
+        }
+      }
       if (!projects.any((project) => project.id == projectId)) projectId = null;
     });
   }
@@ -683,7 +667,119 @@ class _ConversationState extends State<Conversation>
     await refreshWorkspace();
   }
 
+  Future<bool> confirmDeletion({
+    required String title,
+    required String message,
+  }) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(context.tr(title)),
+          content: Text(context.tr(message)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.tr('إلغاء')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(context.tr('حذف')),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> deleteConversation(Thread thread) async {
+    closeDrawer();
+    if (locked ||
+        !await confirmDeletion(
+          title: 'حذف المحادثة؟',
+          message:
+              'سيتم حذف «${thread.title}» ومرفقاتها والردود المحفوظة نهائياً من السجل.',
+        )) {
+      return;
+    }
+    if (!mounted || locked) return;
+    endVoiceMode();
+    setState(() => loading = true);
+    try {
+      await (await widget.history).deleteThread(thread.id);
+      if (!mounted) return;
+      setState(() {
+        threads = threads.where((item) => item.id != thread.id).toList();
+        if (current?.id == thread.id) resetConversation(home: true);
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذّر حذف المحادثة. حاول مجدداً.');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<bool> deleteAllConversations() async {
+    if (locked ||
+        !await confirmDeletion(
+          title: 'حذف جميع المحادثات؟',
+          message: 'سيتم حذف كل المحادثات العامة ومحادثات جميع المشاريع مع ردودها ومرفقاتها. تبقى المشاريع وملفاتها والذاكرة والمفاتيح محفوظة.',
+        )) {
+      return false;
+    }
+    if (!mounted || locked) return false;
+    endVoiceMode();
+    setState(() => loading = true);
+    try {
+      await (await widget.history).deleteAllThreads();
+      if (!mounted) return false;
+      setState(() {
+        threads = [];
+        resetConversation(home: true);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('تم حذف جميع المحادثات.'))),
+      );
+      return true;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('تعذّر حذف سجل المحادثات.'))),
+        );
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> openUsage() async {
+    if (!key.gateway.supportsUsage) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => UsagePage(api, name: key.name)),
+    );
+  }
+
+  Future<void> openSettings() async {
+    closeDrawer();
+    if (locked) return;
+    endVoiceMode();
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SettingsPage(
+          openMemory: memorySettings,
+          openKeys: openKeys,
+          openGateways: openGatewaySettings,
+          openUsage: openUsage,
+          supportsUsage: () => key.gateway.supportsUsage,
+          deleteAll: deleteAllConversations,
+        ),
+      ),
+    );
+  }
+
   Future<void> editProject(ChatProject? project) async {
+    closeDrawer();
     final store = await widget.history;
     if (!mounted) return;
     await Navigator.push(
@@ -711,7 +807,7 @@ class _ConversationState extends State<Conversation>
           children: [
             ListTile(
               leading: const Icon(Icons.chat_bubble_outline),
-              title: const Text('المحادثات العامة'),
+              title: Text(context.tr('المحادثات العامة')),
               onTap: () => Navigator.pop(context, -1),
             ),
             for (final project in projects)
@@ -736,9 +832,12 @@ class _ConversationState extends State<Conversation>
   }
 
   Future<ChatContext> replyContext() async {
+    if (temporary && activeProject == null) {
+      return const ChatContext(artifacts: true, temporary: true);
+    }
     final store = await widget.history;
     final active = activeProject;
-    final enabled = await store.memoryEnabled();
+    final enabled = !temporary && await store.memoryEnabled();
     return ChatContext(
       project: active,
       files: active == null
@@ -750,6 +849,7 @@ class _ConversationState extends State<Conversation>
       remember: enabled ? store.remember : null,
       forget: enabled ? store.forget : null,
       artifacts: true,
+      temporary: temporary,
     );
   }
 
@@ -791,18 +891,20 @@ class _ConversationState extends State<Conversation>
                         ? Icons.radio_button_checked
                         : Icons.radio_button_off,
                   ),
-                  title: Text(title),
-                  subtitle: Text(subtitle),
+                  title: Text(context.tr(title)),
+                  subtitle: Text(context.tr(subtitle)),
                   onTap: () => Navigator.pop(context, mode.name),
                 ),
               if (widget.saveBraveKey != null)
                 ListTile(
                   leading: const Icon(Icons.manage_search),
-                  title: const Text('محرك البحث'),
+                  title: Text(context.tr('محرك البحث')),
                   subtitle: Text(
-                    (widget.braveKey ?? '').isEmpty
-                        ? 'تلقائي · DuckDuckGo وBing'
-                        : 'Brave Search API',
+                    context.tr(
+                      (widget.braveKey ?? '').isEmpty
+                          ? 'تلقائي · DuckDuckGo وBing'
+                          : 'Brave Search API',
+                    ),
                   ),
                   onTap: () => Navigator.pop(context, 'provider'),
                 ),
@@ -849,26 +951,32 @@ class _ConversationState extends State<Conversation>
 
   Future<bool> confirmGatewayChange() async {
     final thread = current;
-    if (thread == null || turns.isEmpty) return true;
-    final previous = thread.keyId == null
-        ? ring.keys.first
-        : ring.byId(thread.keyId);
-    if (previous?.gateway.baseUrl == key.gateway.baseUrl) return true;
+    if (turns.isEmpty || (!temporary && thread == null)) return true;
+    final previous = temporary
+        ? temporaryGatewayBase
+        : (thread!.keyId == null ? ring.keys.first : ring.byId(thread.keyId))
+              ?.gateway
+              .baseUrl;
+    if ((temporary && previous == null) || previous == key.gateway.baseUrl) {
+      return true;
+    }
     return await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('متابعة المحادثة مع بوابة أخرى؟'),
+            title: Text(context.tr('متابعة المحادثة مع بوابة أخرى؟')),
             content: Text(
-              'سيُرسل سياق المحادثة الحالي إلى ${key.gateway.name} (${key.gateway.baseUrl}).',
+              context.tr(
+                'سيُرسل سياق المحادثة الحالي إلى ${key.gateway.name} (${key.gateway.baseUrl}).',
+              ),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('إلغاء'),
+                child: Text(context.tr('إلغاء')),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('متابعة'),
+                child: Text(context.tr('متابعة')),
               ),
             ],
           ),
@@ -877,26 +985,32 @@ class _ConversationState extends State<Conversation>
   }
 
   Future<void> send({bool streaming = true}) async {
-    if (locked || storageFailed) return;
+    if (onHome || locked || (storageFailed && !temporary)) return;
+    final generation = conversationGeneration;
     if (!awaitingReply && draft.text.trim().isEmpty && attachment == null) {
       return;
     }
     if (model.isEmpty) {
       await selectModel();
-      if (!mounted || model.isEmpty) return;
+      if (!mounted || generation != conversationGeneration || model.isEmpty) {
+        return;
+      }
     }
     if (imaging && !awaitingReply && attachment != null) {
       setState(() => error = 'نماذج الصور تأخذ وصفاً نصياً فقط. أزل المرفق.');
       return;
     }
     if (unsavedReply == null && !await confirmGatewayChange()) return;
-    if (!mounted || locked) return;
+    if (!mounted || locked || generation != conversationGeneration || onHome) {
+      return;
+    }
     Turn? completedReply;
     setState(() {
       working = true;
       error = null;
       streamedText = '';
       replyStatus = null;
+      if (temporary) temporaryGatewayBase = key.gateway.baseUrl;
     });
     try {
       if (speaking) {
@@ -1004,564 +1118,713 @@ class _ConversationState extends State<Conversation>
     }
   }
 
+  String? projectName(int? id) =>
+      projects.where((project) => project.id == id).firstOrNull?.name;
+
+  List<Widget> navigationItems(BuildContext context, {required bool busy}) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return [
+      FilledButton.icon(
+        onPressed: busy || storageFailed ? null : () => startChat(),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        icon: const Icon(Icons.add_rounded),
+        label: Text(context.tr('محادثة جديدة')),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: busy ? null : () => startChat(privateChat: true),
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        icon: const Icon(Icons.visibility_off_outlined),
+        label: Text(context.tr('محادثة مؤقتة · Incognito')),
+      ),
+      const SizedBox(height: 20),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              context.tr('المشاريع'),
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+          IconButton(
+            tooltip: context.tr('مشروع جديد'),
+            icon: const Icon(Icons.create_new_folder_outlined),
+            onPressed: busy || storageFailed ? null : () => editProject(null),
+          ),
+        ],
+      ),
+      if (projects.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text(
+            context.tr('لا توجد مشاريع بعد.'),
+            style: TextStyle(color: colors.onSurfaceVariant),
+          ),
+        ),
+      for (final project in projects)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          selected: !onHome && projectId == project.id,
+          leading: const Icon(Icons.folder_outlined),
+          title: Text(
+            project.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          onTap: busy ? null : () => editProject(project),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: context.tr('محادثة مؤقتة في ${project.name}'),
+                icon: const Icon(Icons.visibility_off_outlined),
+                onPressed: busy
+                    ? null
+                    : () => startChat(project: project.id, privateChat: true),
+              ),
+              IconButton(
+                tooltip: context.tr('محادثة جديدة في ${project.name}'),
+                icon: const Icon(Icons.chat_bubble_outline_rounded),
+                onPressed: busy ? null : () => startChat(project: project.id),
+              ),
+            ],
+          ),
+        ),
+      const Divider(height: 28),
+      Text(context.tr('سجل المحادثات'), style: theme.textTheme.titleMedium),
+      const SizedBox(height: 6),
+      if (threads.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text(
+            context.tr('لا توجد محادثات محفوظة بعد.'),
+            style: TextStyle(color: colors.onSurfaceVariant),
+          ),
+        ),
+      for (final thread in threads)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          selected: current?.id == thread.id,
+          leading: const Icon(Icons.chat_bubble_outline_rounded, size: 19),
+          title: Text(
+            thread.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: thread.projectId == null
+              ? null
+              : Text(
+                  projectName(thread.projectId) ?? context.tr('مشروع'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+          onTap: busy ? null : () => openThread(thread),
+          trailing: IconButton(
+            tooltip: context.tr('حذف ${thread.title}'),
+            icon: const Icon(Icons.delete_outline_rounded),
+            onPressed: locked ? null : () => deleteConversation(thread),
+          ),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final busy = locked || unsavedReply != null;
-    return Scaffold(
-      onDrawerChanged: (open) {
-        if (open) endVoiceMode();
+    return PopScope(
+      canPop: onHome,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (scaffoldKey.currentState?.isDrawerOpen == true) {
+          closeDrawer();
+          return;
+        }
+        if (!onHome && !busy) showHome();
       },
-      appBar: AppBar(
-        titleSpacing: 4,
-        shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
-        title: Text(
-          current?.title ?? activeProject?.name ?? 'محادثة جديدة',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        actions: [
-          if (current != null && projects.isNotEmpty)
-            IconButton(
-              tooltip: 'نقل المحادثة إلى مشروع',
-              icon: const Icon(Icons.drive_file_move_outline),
-              onPressed: busy ? null : moveConversation,
-            ),
-          if (activeProject != null)
-            IconButton(
-              tooltip: 'إعدادات المشروع',
-              icon: const Icon(Icons.folder_open_outlined),
-              onPressed: busy ? null : () => editProject(activeProject),
-            ),
-          if (key.gateway.supportsUsage)
-            IconButton(
-              tooltip: 'الرصيد والاستخدام',
-              icon: const Icon(Icons.account_balance_wallet_outlined),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => UsagePage(api, name: key.name),
-                ),
-              ),
-            ),
-          const SizedBox(width: 4),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(50),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: Row(
-                spacing: 8,
-                children: [
-                  _Pill(
-                    icon: Icons.key_rounded,
-                    label: key.name,
-                    accent: true,
-                    onPressed: busy ? null : openKeys,
-                  ),
-                  _Pill(
-                    icon: imaging
-                        ? Icons.image_outlined
-                        : Icons.auto_awesome_outlined,
-                    label: model.isEmpty ? 'اختيار النموذج' : model,
-                    onPressed: busy ? null : selectModel,
-                  ),
-                  if (!imaging)
-                    _Pill(
-                      icon: Icons.language_rounded,
-                      label: webLabel,
-                      accent: webMode != WebMode.off,
-                      onPressed: busy ? null : webSettings,
-                    ),
-                ],
-              ),
-            ),
+      child: Scaffold(
+        key: scaffoldKey,
+        onDrawerChanged: (open) {
+          if (open) endVoiceMode();
+        },
+        appBar: AppBar(
+          titleSpacing: 4,
+          shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
+          title: Text(
+            onHome
+                ? 'MWAPI Chat'
+                : temporary
+                ? (activeProject == null
+                      ? context.tr('محادثة مؤقتة')
+                      : context.tr('محادثة مؤقتة · ${activeProject!.name}'))
+                : current?.title ??
+                      activeProject?.name ??
+                      context.tr('محادثة جديدة'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-        ),
-      ),
-      drawer: Drawer(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              decoration: const BoxDecoration(gradient: Brand.night),
-              padding: EdgeInsets.fromLTRB(
-                20,
-                MediaQuery.paddingOf(context).top + 22,
-                20,
-                22,
+          actions: [
+            if (!onHome)
+              IconButton(
+                tooltip: context.tr('الرئيسية'),
+                icon: const Icon(Icons.home_outlined),
+                onPressed: busy ? null : showHome,
               ),
-              child: Row(
-                spacing: 14,
-                children: [
-                  const BrandLogo(size: 46),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'MWAPI',
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          'المحادثات',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: Colors.white70,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            IconButton(
+              tooltip: context.tr('الإعدادات'),
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: locked ? null : openSettings,
             ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: FilledButton.icon(
-                onPressed: busy ? null : () => openThread(null),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('محادثة جديدة'),
+            if (current != null && projects.isNotEmpty)
+              IconButton(
+                tooltip: context.tr('نقل المحادثة إلى مشروع'),
+                icon: const Icon(Icons.drive_file_move_outline),
+                onPressed: busy ? null : moveConversation,
               ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                children: [
-                  ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.chat_bubble_outline_rounded),
-                    title: const Text('المحادثات العامة'),
-                    selected: projectId == null,
-                    onTap: busy ? null : () => chooseProject(null),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: Text(
-                            'المشاريع',
-                            style: theme.textTheme.labelLarge,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'مشروع جديد',
-                        icon: const Icon(Icons.create_new_folder_outlined),
-                        onPressed: busy
-                            ? null
-                            : () {
-                                Navigator.pop(context);
-                                editProject(null);
-                              },
-                      ),
-                    ],
-                  ),
-                  for (final project in projects)
-                    ListTile(
-                      dense: true,
-                      selected: projectId == project.id,
-                      leading: const Icon(Icons.folder_outlined),
-                      title: Text(
-                        project.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onTap: busy ? null : () => chooseProject(project.id),
-                      trailing: IconButton(
-                        tooltip: 'إعدادات ${project.name}',
-                        icon: const Icon(Icons.more_horiz),
-                        onPressed: busy
-                            ? null
-                            : () {
-                                Navigator.pop(context);
-                                editProject(project);
-                              },
-                      ),
-                    ),
-                  const Divider(),
-                  if (visibleThreads.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        'لا توجد محادثات محفوظة بعد.',
-                        style: TextStyle(color: colors.onSurfaceVariant),
-                      ),
-                    ),
-                  for (final thread in visibleThreads)
-                    ListTile(
-                      dense: true,
-                      selected: current?.id == thread.id,
-                      leading: const Icon(
-                        Icons.chat_bubble_outline_rounded,
-                        size: 19,
-                      ),
-                      title: Text(
-                        thread.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onTap: busy ? null : () => openThread(thread),
-                    ),
-                ],
+            if (activeProject != null)
+              IconButton(
+                tooltip: context.tr('إعدادات المشروع'),
+                icon: const Icon(Icons.folder_open_outlined),
+                onPressed: busy ? null : () => editProject(activeProject),
               ),
-            ),
-            const Divider(height: 1),
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.psychology_outlined),
-                      title: const Text('الذاكرة'),
-                      subtitle: Text(memoryEnabled ? 'مفعّلة' : 'متوقفة'),
-                      onTap: busy
-                          ? null
-                          : () {
-                              Navigator.pop(context);
-                              memorySettings();
-                            },
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.key_rounded),
-                      title: const Text('المفاتيح'),
-                      subtitle: Text(key.name),
-                      trailing: const Icon(Icons.chevron_left_rounded),
-                      onTap: busy
-                          ? null
-                          : () {
-                              Navigator.pop(context);
-                              openKeys();
-                            },
-                    ),
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.settings_outlined),
-                      title: const Text('إعدادات البوابات'),
-                      subtitle: Text('الخدمة: ${key.gateway.name}'),
-                      onTap: busy
-                          ? null
-                          : () {
-                              Navigator.pop(context);
-                              openGatewaySettings();
-                            },
-                    ),
-                    const Center(child: Credit()),
-                  ],
-                ),
-              ),
-            ),
+            const SizedBox(width: 4),
           ],
-        ),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 840),
-            child: Column(
-              children: [
-                if (model.isEmpty && modelError != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                    child: Text(
-                      'تعذّر جلب النماذج. $modelError',
-                      style: TextStyle(color: colors.error),
-                    ),
-                  ),
-                Expanded(
-                  child: loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : turns.isEmpty
-                      ? _Welcome(imaging: imaging)
-                      : ListView.builder(
-                          controller: scroller,
-                          padding: const EdgeInsets.fromLTRB(14, 16, 14, 8),
-                          itemCount:
-                              turns.length + (streamedText.isEmpty ? 0 : 1),
-                          itemBuilder: (_, i) => i < turns.length
-                              ? _Bubble(
-                                  turns[i],
-                                  onSpeak: busy
-                                      ? null
-                                      : () => playVoice(turns[i].text),
-                                )
-                              : _Bubble(
-                                  Turn('assistant', streamedText),
-                                  streaming: true,
-                                ),
-                        ),
-                ),
-                if (voiceMode || listening || speaking)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          listening
-                              ? Icons.mic
-                              : speaking
-                              ? Icons.volume_up
-                              : Icons.headset_mic,
-                          color: colors.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            listening
-                                ? 'جارٍ الاستماع…'
-                                : speaking
-                                ? 'جارٍ قراءة الإجابة…'
-                                : 'المحادثة الصوتية مفعّلة',
+          bottom: onHome
+              ? null
+              : PreferredSize(
+                  preferredSize: const Size.fromHeight(50),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          _Pill(
+                            icon: Icons.key_rounded,
+                            label: key.name,
+                            accent: true,
+                            onPressed: busy ? null : openKeys,
                           ),
-                        ),
-                        PopupMenuButton<String>(
-                          tooltip: 'لغة التحدث',
-                          initialValue: voiceLanguage,
-                          onSelected: (language) =>
-                              setState(() => voiceLanguage = language),
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(
-                              value: 'ar-SY',
-                              child: Text('العربية'),
-                            ),
-                            PopupMenuItem(
-                              value: 'en-US',
-                              child: Text('English'),
-                            ),
-                          ],
-                          child: Text(voiceLanguage == 'ar-SY' ? 'عربي' : 'EN'),
-                        ),
-                        IconButton(
-                          tooltip: 'إيقاف الصوت',
-                          icon: const Icon(Icons.stop_circle_outlined),
-                          onPressed: endVoiceMode,
-                        ),
-                      ],
-                    ),
-                  ),
-                if (working)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: const LinearProgressIndicator(minHeight: 3),
-                    ),
-                  ),
-                if (error != null)
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: colors.errorContainer,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          spacing: 10,
-                          children: [
-                            Icon(
-                              Icons.error_outline_rounded,
-                              color: colors.onErrorContainer,
-                            ),
-                            Expanded(
-                              child: Text(
-                                error!,
-                                style: TextStyle(
-                                  color: colors.onErrorContainer,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (voiceSetupLanguage != null)
-                          TextButton.icon(
-                            style: TextButton.styleFrom(
-                              foregroundColor: colors.onErrorContainer,
-                            ),
-                            onPressed: showVoiceSetupHelp,
-                            icon: const Icon(Icons.settings_outlined),
-                            label: const Text('إعداد الصوت وتحميل اللغة'),
+                          _Pill(
+                            icon: imaging
+                                ? Icons.image_outlined
+                                : Icons.auto_awesome_outlined,
+                            label: model.isEmpty
+                                ? context.tr('اختيار النموذج')
+                                : model,
+                            onPressed: busy ? null : selectModel,
                           ),
-                      ],
-                    ),
-                  ),
-                if (!storageFailed && awaitingReply)
-                  Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: FilledButton.tonalIcon(
-                      onPressed: replyAbort != null
-                          ? stopReply
-                          : (locked ? null : send),
-                      icon: Icon(
-                        replyAbort != null
-                            ? Icons.stop_circle_outlined
-                            : Icons.refresh_rounded,
-                      ),
-                      label: Text(
-                        working
-                            ? (imaging
-                                  ? 'جارٍ توليد الصورة…'
-                                  : '${replyStatus ?? 'بانتظار الرد…'}${replyAbort != null ? ' · إيقاف' : ''}')
-                            : unsavedReply != null
-                            ? 'إعادة حفظ الرد'
-                            : 'إعادة طلب الرد',
-                      ),
-                    ),
-                  ),
-                if (awaitingReply &&
-                    error != null &&
-                    !locked &&
-                    !imaging &&
-                    !storageFailed &&
-                    unsavedReply == null)
-                  TextButton.icon(
-                    onPressed: () => send(streaming: false),
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('إعادة طلب الرد بدون بث'),
-                  ),
-                if (!awaitingReply && !storageFailed)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLowest,
-                        borderRadius: BorderRadius.circular(26),
-                        border: Border.all(color: colors.outlineVariant),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: .06),
-                            blurRadius: 18,
-                            offset: const Offset(0, 6),
-                          ),
+                          if (!imaging)
+                            _Pill(
+                              icon: Icons.language_rounded,
+                              label: context.tr(webLabel),
+                              accent: webMode != WebMode.off,
+                              onPressed: busy ? null : webSettings,
+                            ),
                         ],
                       ),
+                    ),
+                  ),
+                ),
+        ),
+        drawer: Drawer(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                decoration: const BoxDecoration(gradient: Brand.night),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  MediaQuery.paddingOf(context).top + 22,
+                  20,
+                  22,
+                ),
+                child: Row(
+                  spacing: 14,
+                  children: [
+                    const BrandLogo(size: 46),
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (attachment case final file?)
-                            Padding(
+                          Text(
+                            'MWAPI',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            context.tr('المحادثات'),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  children: navigationItems(context, busy: busy),
+                ),
+              ),
+              const Divider(height: 1),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.psychology_outlined),
+                        title: Text(context.tr('الذاكرة')),
+                        subtitle: Text(
+                          context.tr(memoryEnabled ? 'مفعّلة' : 'متوقفة'),
+                        ),
+                        onTap: busy
+                            ? null
+                            : () {
+                                closeDrawer();
+                                memorySettings();
+                              },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.key_rounded),
+                        title: Text(context.tr('المفاتيح')),
+                        subtitle: Text(key.name),
+                        trailing: Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? Icons.chevron_left_rounded
+                              : Icons.chevron_right_rounded,
+                        ),
+                        onTap: busy
+                            ? null
+                            : () {
+                                closeDrawer();
+                                openKeys();
+                              },
+                      ),
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.settings_outlined),
+                        title: Text(context.tr('إعدادات البوابات')),
+                        subtitle: Text(
+                          context.tr('الخدمة: ${key.gateway.name}'),
+                        ),
+                        onTap: busy
+                            ? null
+                            : () {
+                                closeDrawer();
+                                openGatewaySettings();
+                              },
+                      ),
+                      const Center(child: Credit()),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 840),
+              child: onHome
+                  ? ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                      children: [
+                        if (loading) const LinearProgressIndicator(),
+                        if (error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              context.tr(error!),
+                              style: TextStyle(color: colors.error),
+                            ),
+                          ),
+                        ...navigationItems(context, busy: busy),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        if (temporary)
+                          Container(
+                            margin: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: colors.secondaryContainer,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.visibility_off_outlined,
+                                  color: colors.onSecondaryContainer,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    context.tr(
+                                      'محادثة مؤقتة. تُحذف عند العودة للرئيسية أو فتح محادثة أخرى أو إغلاق التطبيق. الذاكرة معطّلة والطلبات تصل إلى بوابة الـAPI المختارة.',
+                                    ),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSecondaryContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (model.isEmpty && modelError != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                            child: Text(
+                              '${context.tr('تعذّر جلب النماذج.')} ${context.tr(modelError!)}',
+                              style: TextStyle(color: colors.error),
+                            ),
+                          ),
+                        Expanded(
+                          child: loading
+                              ? const Center(child: CircularProgressIndicator())
+                              : turns.isEmpty
+                              ? _Welcome(imaging: imaging)
+                              : ListView.builder(
+                                  controller: scroller,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    14,
+                                    16,
+                                    14,
+                                    8,
+                                  ),
+                                  itemCount:
+                                      turns.length +
+                                      (streamedText.isEmpty ? 0 : 1),
+                                  itemBuilder: (_, i) => i < turns.length
+                                      ? _Bubble(
+                                          turns[i],
+                                          onSpeak: busy
+                                              ? null
+                                              : () => playVoice(turns[i].text),
+                                        )
+                                      : _Bubble(
+                                          Turn('assistant', streamedText),
+                                          streaming: true,
+                                        ),
+                                ),
+                        ),
+                        if (voiceMode || listening || speaking)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  listening
+                                      ? Icons.mic
+                                      : speaking
+                                      ? Icons.volume_up
+                                      : Icons.headset_mic,
+                                  color: colors.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    context.tr(
+                                      listening
+                                          ? 'جارٍ الاستماع…'
+                                          : speaking
+                                          ? 'جارٍ قراءة الإجابة…'
+                                          : 'المحادثة الصوتية مفعّلة',
+                                    ),
+                                  ),
+                                ),
+                                PopupMenuButton<String>(
+                                  tooltip: context.tr('لغة التحدث'),
+                                  initialValue: voiceLanguage,
+                                  onSelected: (language) => savePreferences(
+                                    context,
+                                    context.preferences.copyWith(
+                                      dictationLanguage: language,
+                                    ),
+                                  ),
+                                  itemBuilder: (_) => [
+                                    PopupMenuItem(
+                                      value: 'ar-SY',
+                                      child: Text(context.tr('العربية')),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'en-US',
+                                      child: Text('English'),
+                                    ),
+                                  ],
+                                  child: Text(
+                                    context.tr(
+                                      voiceLanguage == 'ar-SY' ? 'عربي' : 'EN',
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: context.tr('إيقاف الصوت'),
+                                  icon: const Icon(Icons.stop_circle_outlined),
+                                  onPressed: endVoiceMode,
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (working)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: const LinearProgressIndicator(
+                                minHeight: 3,
+                              ),
+                            ),
+                          ),
+                        if (error != null)
+                          Container(
+                            margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: colors.errorContainer,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  spacing: 10,
+                                  children: [
+                                    Icon(
+                                      Icons.error_outline_rounded,
+                                      color: colors.onErrorContainer,
+                                    ),
+                                    Expanded(
+                                      child: Text(
+                                        context.tr(error!),
+                                        style: TextStyle(
+                                          color: colors.onErrorContainer,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (voiceSetupLanguage != null)
+                                  TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: colors.onErrorContainer,
+                                    ),
+                                    onPressed: showVoiceSetupHelp,
+                                    icon: const Icon(Icons.settings_outlined),
+                                    label: Text(
+                                      context.tr('إعداد الصوت وتحميل اللغة'),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        if ((!storageFailed || temporary) && awaitingReply)
+                          Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: FilledButton.tonalIcon(
+                              onPressed: replyAbort != null
+                                  ? stopReply
+                                  : (locked ? null : send),
+                              icon: Icon(
+                                replyAbort != null
+                                    ? Icons.stop_circle_outlined
+                                    : Icons.refresh_rounded,
+                              ),
+                              label: Text(
+                                working
+                                    ? (imaging
+                                          ? context.tr('جارٍ توليد الصورة…')
+                                          : '${context.tr(replyStatus ?? 'بانتظار الرد…')}${replyAbort != null ? ' · ${context.tr('إيقاف')}' : ''}')
+                                    : unsavedReply != null
+                                    ? context.tr('إعادة حفظ الرد')
+                                    : context.tr('إعادة طلب الرد'),
+                              ),
+                            ),
+                          ),
+                        if (awaitingReply &&
+                            error != null &&
+                            !locked &&
+                            !imaging &&
+                            (!storageFailed || temporary) &&
+                            unsavedReply == null)
+                          TextButton.icon(
+                            onPressed: () => send(streaming: false),
+                            icon: const Icon(Icons.refresh),
+                            label: Text(context.tr('إعادة طلب الرد بدون بث')),
+                          ),
+                        if (!awaitingReply && (!storageFailed || temporary))
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                            child: Container(
                               padding: const EdgeInsets.all(6),
-                              child: Stack(
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerLowest,
+                                borderRadius: BorderRadius.circular(26),
+                                border: Border.all(
+                                  color: colors.outlineVariant,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: .06),
+                                    blurRadius: 18,
+                                    offset: const Offset(0, 6),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (file.isImage)
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(14),
-                                      child: Image.memory(
-                                        file.bytes,
-                                        width: 76,
-                                        height: 68,
-                                        fit: BoxFit.cover,
-                                      ),
-                                    )
-                                  else
+                                  if (attachment case final file?)
                                     Padding(
-                                      padding: const EdgeInsetsDirectional.only(
-                                        end: 34,
-                                      ),
-                                      child: FileChip(file),
-                                    ),
-                                  PositionedDirectional(
-                                    top: file.isImage ? 2 : 4,
-                                    end: file.isImage ? 2 : 0,
-                                    child: IconButton.filledTonal(
-                                      tooltip: 'إزالة المرفق',
-                                      visualDensity: VisualDensity.compact,
-                                      iconSize: 16,
-                                      onPressed: locked
-                                          ? null
-                                          : () => setState(
-                                              () => attachment = null,
+                                      padding: const EdgeInsets.all(6),
+                                      child: Stack(
+                                        children: [
+                                          if (file.isImage)
+                                            ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                              child: Image.memory(
+                                                file.bytes,
+                                                width: 76,
+                                                height: 68,
+                                                fit: BoxFit.cover,
+                                              ),
+                                            )
+                                          else
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsetsDirectional.only(
+                                                    end: 34,
+                                                  ),
+                                              child: FileChip(file),
                                             ),
-                                      icon: const Icon(Icons.close_rounded),
+                                          PositionedDirectional(
+                                            top: file.isImage ? 2 : 4,
+                                            end: file.isImage ? 2 : 0,
+                                            child: IconButton.filledTonal(
+                                              tooltip: context.tr(
+                                                'إزالة المرفق',
+                                              ),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              iconSize: 16,
+                                              onPressed: locked
+                                                  ? null
+                                                  : () => setState(
+                                                      () => attachment = null,
+                                                    ),
+                                              icon: const Icon(
+                                                Icons.close_rounded,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      IconButton(
+                                        tooltip: context.tr('إرفاق'),
+                                        onPressed: locked || imaging
+                                            ? null
+                                            : attach,
+                                        icon: const Icon(
+                                          Icons.attach_file_rounded,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: context.tr(
+                                          listening
+                                              ? 'إنهاء الإملاء'
+                                              : 'إملاء صوتي',
+                                        ),
+                                        onPressed: locked || speaking
+                                            ? null
+                                            : dictate,
+                                        icon: Icon(
+                                          listening
+                                              ? Icons.mic
+                                              : Icons.mic_none_rounded,
+                                          color: listening
+                                              ? colors.primary
+                                              : null,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: TextField(
+                                          controller: draft,
+                                          enabled: !locked,
+                                          minLines: 1,
+                                          maxLines: 5,
+                                          decoration: InputDecoration(
+                                            hintText: context.tr(
+                                              imaging
+                                                  ? 'صف الصورة…'
+                                                  : 'اكتب رسالتك…',
+                                            ),
+                                            filled: false,
+                                            isDense: true,
+                                            border: InputBorder.none,
+                                            enabledBorder: InputBorder.none,
+                                            focusedBorder: InputBorder.none,
+                                            disabledBorder: InputBorder.none,
+                                            contentPadding:
+                                                const EdgeInsets.symmetric(
+                                                  horizontal: 4,
+                                                  vertical: 12,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                      if (!imaging)
+                                        IconButton(
+                                          tooltip: context.tr(
+                                            voiceMode
+                                                ? 'إيقاف المحادثة الصوتية'
+                                                : 'بدء المحادثة الصوتية',
+                                          ),
+                                          onPressed: locked && !voiceMode
+                                              ? null
+                                              : toggleVoiceMode,
+                                          icon: Icon(
+                                            voiceMode
+                                                ? Icons.headset_mic
+                                                : Icons.headset_mic_outlined,
+                                            color: voiceMode
+                                                ? colors.primary
+                                                : null,
+                                          ),
+                                        ),
+                                      const SizedBox(width: 2),
+                                      _Send(onPressed: locked ? null : send),
+                                    ],
                                   ),
                                 ],
                               ),
                             ),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              IconButton(
-                                tooltip: 'إرفاق',
-                                onPressed: locked || imaging ? null : attach,
-                                icon: const Icon(Icons.attach_file_rounded),
-                              ),
-                              IconButton(
-                                tooltip: listening
-                                    ? 'إنهاء الإملاء'
-                                    : 'إملاء صوتي',
-                                onPressed: locked || speaking ? null : dictate,
-                                icon: Icon(
-                                  listening
-                                      ? Icons.mic
-                                      : Icons.mic_none_rounded,
-                                  color: listening ? colors.primary : null,
-                                ),
-                              ),
-                              Expanded(
-                                child: TextField(
-                                  controller: draft,
-                                  enabled: !locked,
-                                  minLines: 1,
-                                  maxLines: 5,
-                                  decoration: InputDecoration(
-                                    hintText: imaging
-                                        ? 'صف الصورة…'
-                                        : 'اكتب رسالتك…',
-                                    filled: false,
-                                    isDense: true,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    disabledBorder: InputBorder.none,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                      vertical: 12,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (!imaging)
-                                IconButton(
-                                  tooltip: voiceMode
-                                      ? 'إيقاف المحادثة الصوتية'
-                                      : 'بدء المحادثة الصوتية',
-                                  onPressed: locked && !voiceMode
-                                      ? null
-                                      : toggleVoiceMode,
-                                  icon: Icon(
-                                    voiceMode
-                                        ? Icons.headset_mic
-                                        : Icons.headset_mic_outlined,
-                                    color: voiceMode ? colors.primary : null,
-                                  ),
-                                ),
-                              const SizedBox(width: 2),
-                              _Send(onPressed: locked ? null : send),
-                            ],
                           ),
-                        ],
-                      ),
+                      ],
                     ),
-                  ),
-              ],
             ),
           ),
         ),
@@ -1628,7 +1891,7 @@ class _Send extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       child: IconButton(
-        tooltip: 'إرسال',
+        tooltip: context.tr('إرسال'),
         onPressed: onPressed,
         color: Brand.navy,
         disabledColor: Brand.navy,
@@ -1654,7 +1917,9 @@ class _Welcome extends StatelessWidget {
             const BrandLogo(size: 76),
             const SizedBox(height: 22),
             Text(
-              imaging ? 'شو الصورة اللي بدك ياها؟' : 'شو حابب تسأل؟',
+              context.tr(
+                imaging ? 'شو الصورة اللي بدك ياها؟' : 'شو حابب تسأل؟',
+              ),
               textAlign: TextAlign.center,
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w700,
@@ -1662,9 +1927,11 @@ class _Welcome extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              imaging
-                  ? 'اكتب وصف الصورة، وبيرجعلك النموذج صورة.'
-                  : 'اكتب رسالة أو أرفق صورة.',
+              context.tr(
+                imaging
+                    ? 'اكتب وصف الصورة، وبيرجعلك النموذج صورة.'
+                    : 'اكتب رسالة أو أرفق صورة.',
+              ),
               textAlign: TextAlign.center,
               style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
             ),
@@ -1718,7 +1985,7 @@ class _Bubble extends StatelessWidget {
                   children: [
                     const BrandLogo(size: 20),
                     Text(
-                      'المساعد',
+                      context.tr('المساعد'),
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: colors.primary,
                         fontWeight: FontWeight.w700,
@@ -1759,7 +2026,7 @@ class _Bubble extends StatelessWidget {
                       photo.bytes,
                       cacheWidth: 1280,
                       fit: BoxFit.contain,
-                      semanticLabel: 'صورة مولّدة',
+                      semanticLabel: context.tr('صورة مولّدة'),
                       errorBuilder: (_, _, _) =>
                           const Icon(Icons.broken_image_outlined),
                     ),
@@ -1779,7 +2046,7 @@ class _Bubble extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  notice,
+                  context.tr(notice),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
@@ -1787,7 +2054,10 @@ class _Bubble extends StatelessWidget {
               ),
             if (turn.sources.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text('المصادر ونتائج البحث', style: theme.textTheme.labelLarge),
+              Text(
+                context.tr('المصادر ونتائج البحث'),
+                style: theme.textTheme.labelLarge,
+              ),
               for (final source in turn.sources)
                 TextButton.icon(
                   style: TextButton.styleFrom(
@@ -1809,7 +2079,9 @@ class _Bubble extends StatelessWidget {
                     }
                     if (context.mounted) {
                       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                        const SnackBar(content: Text('تعذّر فتح المصدر.')),
+                        SnackBar(
+                          content: Text(context.tr('تعذّر فتح المصدر.')),
+                        ),
                       );
                     }
                   },
@@ -1829,7 +2101,7 @@ class _Bubble extends StatelessWidget {
                 tilePadding: EdgeInsets.zero,
                 leading: const Icon(Icons.snippet_folder_outlined),
                 title: Text(
-                  'مراجع الملفات (${turn.fileReferences.length})',
+                  context.tr('مراجع الملفات (${turn.fileReferences.length})'),
                   style: theme.textTheme.labelLarge,
                 ),
                 children: [
@@ -1863,7 +2135,9 @@ class _Bubble extends StatelessWidget {
                     Expanded(
                       child: turn.input != null || turn.output != null
                           ? Text(
-                              'رموز الإدخال ${turn.input ?? "—"}  ·  الإخراج ${turn.output ?? "—"}',
+                              context.tr(
+                                'رموز الإدخال ${turn.input ?? "—"}  ·  الإخراج ${turn.output ?? "—"}',
+                              ),
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: muted,
                               ),
@@ -1873,11 +2147,11 @@ class _Bubble extends StatelessWidget {
                     if (!user && turn.text.isNotEmpty) ...[
                       if (onSpeak != null)
                         IconButton(
-                          tooltip: 'قراءة الرد صوتياً',
+                          tooltip: context.tr('قراءة الرد صوتياً'),
                           icon: const Icon(Icons.volume_up_outlined, size: 20),
                           onPressed: onSpeak,
                         ),
-                      CopyButton(turn.text, tooltip: 'نسخ الرد'),
+                      CopyButton(turn.text, tooltip: context.tr('نسخ الرد')),
                     ],
                   ],
                 ),
@@ -1914,7 +2188,7 @@ class _ModelsState extends State<_Models> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('اختيار النموذج'),
+    title: Text(context.tr('اختيار النموذج')),
     content: SizedBox(
       width: 400,
       child: SingleChildScrollView(
@@ -1924,7 +2198,9 @@ class _ModelsState extends State<_Models> {
             TextField(
               controller: input,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: 'معرّف النموذج'),
+              decoration: InputDecoration(
+                labelText: context.tr('معرّف النموذج'),
+              ),
             ),
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -1942,18 +2218,24 @@ class _ModelsState extends State<_Models> {
                         }
                       },
                 icon: const Icon(Icons.refresh),
-                label: Text(busy ? 'جارٍ التحميل…' : 'تحديث القائمة'),
+                label: Text(
+                  context.tr(busy ? 'جارٍ التحميل…' : 'تحديث القائمة'),
+                ),
               ),
             ),
             if (items.isEmpty)
-              const Text('يمكنك كتابة معرّف النموذج المتاح لمفتاحك يدوياً.'),
+              Text(
+                context.tr('يمكنك كتابة معرّف النموذج المتاح لمفتاحك يدوياً.'),
+              ),
             for (final id in items)
               ListTile(
                 leading: isImageModel(id)
                     ? const Icon(Icons.image_outlined)
                     : null,
                 title: Text(id),
-                subtitle: isImageModel(id) ? const Text('توليد صور') : null,
+                subtitle: isImageModel(id)
+                    ? Text(context.tr('توليد صور'))
+                    : null,
                 onTap: () => Navigator.pop(context, id),
               ),
           ],
@@ -1963,7 +2245,7 @@ class _ModelsState extends State<_Models> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('إلغاء'),
+        child: Text(context.tr('إلغاء')),
       ),
       FilledButton(
         onPressed: () {
@@ -1971,7 +2253,7 @@ class _ModelsState extends State<_Models> {
             Navigator.pop(context, input.text.trim());
           }
         },
-        child: const Text('اختيار'),
+        child: Text(context.tr('اختيار')),
       ),
     ],
   );
@@ -2005,7 +2287,7 @@ class _KeysState extends State<_Keys> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('تعذّر حفظ المفاتيح على الجهاز.')),
+          SnackBar(content: Text(context.tr('تعذّر حفظ المفاتيح على الجهاز.'))),
         );
       }
     } finally {
@@ -2027,18 +2309,20 @@ class _KeysState extends State<_Keys> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('حذف «${key.name}»؟'),
-        content: const Text(
-          'يُحذف المفتاح من هذا الجهاز فقط، ويبقى صالحاً في حسابك لدى الخدمة.',
+        title: Text(context.tr('حذف «${key.name}»؟')),
+        content: Text(
+          context.tr(
+            'يُحذف المفتاح من هذا الجهاز فقط، ويبقى صالحاً في حسابك لدى الخدمة.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('إلغاء'),
+            child: Text(context.tr('إلغاء')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('حذف'),
+            child: Text(context.tr('حذف')),
           ),
         ],
       ),
@@ -2059,7 +2343,7 @@ class _KeysState extends State<_Keys> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(
-                'المفاتيح',
+                context.tr('المفاتيح'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
@@ -2087,7 +2371,9 @@ class _KeysState extends State<_Keys> {
                               textAlign: TextAlign.end,
                             )
                           : Text(
-                              'في المفتاح أحرف غير صالحة. احذفه وأضفه من جديد.',
+                              context.tr(
+                                'في المفتاح أحرف غير صالحة. احذفه وأضفه من جديد.',
+                              ),
                               style: TextStyle(
                                 color: Theme.of(context).colorScheme.error,
                               ),
@@ -2096,20 +2382,24 @@ class _KeysState extends State<_Keys> {
                           ? null
                           : () => change(ring.select(key.id), close: true),
                       trailing: PopupMenuButton<String>(
-                        tooltip: 'خيارات المفتاح',
+                        tooltip: context.tr('خيارات المفتاح'),
                         enabled: !busy,
                         onSelected: (action) =>
                             action == 'rename' ? rename(key) : remove(key),
                         itemBuilder: (_) => [
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'rename',
-                            child: Text('تسمية'),
+                            child: Text(context.tr('تسمية')),
                           ),
                           PopupMenuItem(
                             value: 'remove',
                             enabled: !last,
                             child: Text(
-                              last ? 'حذف (يلزم مفتاح واحد على الأقل)' : 'حذف',
+                              context.tr(
+                                last
+                                    ? 'حذف (يلزم مفتاح واحد على الأقل)'
+                                    : 'حذف',
+                              ),
                             ),
                           ),
                         ],
@@ -2124,7 +2414,7 @@ class _KeysState extends State<_Keys> {
               child: FilledButton.tonalIcon(
                 onPressed: busy ? null : () => Navigator.pop(context, true),
                 icon: const Icon(Icons.add),
-                label: const Text('إضافة مفتاح'),
+                label: Text(context.tr('إضافة مفتاح')),
               ),
             ),
           ],
@@ -2153,12 +2443,14 @@ class _SearchKeyDialogState extends State<_SearchKeyDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('مفتاح Brave Search'),
+    title: Text(context.tr('مفتاح Brave Search')),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
-          'اختياري. اترك الحقل فارغاً لاستخدام محركات البحث التلقائية.',
+        Text(
+          context.tr(
+            'اختياري. اترك الحقل فارغاً لاستخدام محركات البحث التلقائية.',
+          ),
         ),
         TextField(
           controller: input,
@@ -2171,11 +2463,11 @@ class _SearchKeyDialogState extends State<_SearchKeyDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('إلغاء'),
+        child: Text(context.tr('إلغاء')),
       ),
       FilledButton(
         onPressed: () => Navigator.pop(context, input.text.trim()),
-        child: const Text('حفظ'),
+        child: Text(context.tr('حفظ')),
       ),
     ],
   );
@@ -2201,22 +2493,22 @@ class _RenameState extends State<_Rename> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('تسمية المفتاح'),
+    title: Text(context.tr('تسمية المفتاح')),
     content: TextField(
       controller: input,
       autofocus: true,
       maxLength: 30,
-      decoration: const InputDecoration(labelText: 'الاسم'),
+      decoration: InputDecoration(labelText: context.tr('الاسم')),
       onSubmitted: (value) => Navigator.pop(context, value),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('إلغاء'),
+        child: Text(context.tr('إلغاء')),
       ),
       FilledButton(
         onPressed: () => Navigator.pop(context, input.text),
-        child: const Text('حفظ'),
+        child: Text(context.tr('حفظ')),
       ),
     ],
   );
@@ -2276,7 +2568,7 @@ class FileChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  file.name ?? 'ملف',
+                  file.name ?? context.tr('ملف'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textDirection: TextDirection.ltr,
@@ -2286,7 +2578,7 @@ class FileChip extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${kindLabel(file)} · ${sizeLabel(file.bytes.length)}',
+                  '${context.tr(kindLabel(file))} · ${context.tr(sizeLabel(file.bytes.length))}',
                   style: theme.textTheme.labelSmall?.copyWith(color: muted),
                 ),
               ],

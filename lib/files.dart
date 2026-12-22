@@ -23,18 +23,30 @@ const _unsupported =
 
 /// Opens the system file picker and reads the chosen file. Null when the
 /// user cancels.
-Future<Attachment?> pickAttachment() async {
-  final file = await FilePicker.pickFile();
-  if (file == null) return null;
-  final size = await file.length();
-  if (size != null && size > maxFileBytes) {
-    throw const ChatError('اختر ملفاً حجمه 10 ميغابايت أو أقل.');
+Future<Attachment?> pickAttachment({bool imagesOnly = false}) async {
+  try {
+    final file = await FilePicker.pickFile(
+      type: imagesOnly ? FileType.image : FileType.any,
+    );
+    if (file == null) return null;
+    final size = await file.length();
+    if (size != null && size > maxFileBytes) {
+      throw const ChatError('اختر ملفاً حجمه 10 ميغابايت أو أقل.');
+    }
+    final bytes = await file.readAsBytes();
+    final input = (name: file.name, bytes: bytes);
+    return bytes.length > 100000
+        ? await compute(_readPicked, input)
+        : _readPicked(input);
+  } finally {
+    // The attachment already owns its bytes. Clear copies made by the picker,
+    // including copies of files selected in temporary conversations.
+    try {
+      await FilePicker.clearTemporaryFiles();
+    } catch (_) {
+      // Some platforms do not implement temporary-file cleanup.
+    }
   }
-  final bytes = await file.readAsBytes();
-  final input = (name: file.name, bytes: bytes);
-  return bytes.length > 100000
-      ? compute(_readPicked, input)
-      : _readPicked(input);
 }
 
 Attachment _readPicked(({String name, Uint8List bytes}) input) =>

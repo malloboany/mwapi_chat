@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'localization.dart';
 import 'keys.dart';
 
 /// The connection selector never changes a saved key's destination. A new
@@ -12,7 +13,7 @@ class GatewaySettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('إعدادات البوابات')),
+    appBar: AppBar(title: Text(context.tr('إعدادات البوابات'))),
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 620),
@@ -20,12 +21,14 @@ class GatewaySettingsPage extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           children: [
             Text(
-              'الاتصال الحالي',
+              context.tr('الاتصال الحالي'),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
-            const Text(
-              'MWAPI هي البوابة الافتراضية. يمكنك اختيار خدمة أخرى أو إضافة عنوان Sub2API خاص بك. لكل اتصال مفتاحه الخاص.',
+            Text(
+              context.tr(
+                'MWAPI هي البوابة الافتراضية. يمكنك اختيار خدمة أخرى أو إضافة عنوان Sub2API خاص بك. لكل اتصال مفتاحه الخاص.',
+              ),
             ),
             TextButton.icon(
               onPressed: () => launchUrl(
@@ -33,7 +36,7 @@ class GatewaySettingsPage extends StatelessWidget {
                 mode: LaunchMode.externalApplication,
               ),
               icon: const Icon(Icons.open_in_new),
-              label: const Text('فتح بوابة MWAPI'),
+              label: Text(context.tr('فتح بوابة MWAPI')),
             ),
             const SizedBox(height: 20),
             for (final key in ring.keys)
@@ -52,7 +55,7 @@ class GatewaySettingsPage extends StatelessWidget {
                         key.gateway.baseUrl,
                         textDirection: TextDirection.ltr,
                       ),
-                      Text(key.gateway.protocol.label),
+                      Text(context.tr(key.gateway.protocol.label)),
                     ],
                   ),
                   onTap: () => Navigator.pop(context, key.id),
@@ -62,7 +65,7 @@ class GatewaySettingsPage extends StatelessWidget {
             FilledButton.icon(
               onPressed: () => Navigator.pop(context, add),
               icon: const Icon(Icons.add_link),
-              label: const Text('إضافة بوابة ومفتاح'),
+              label: Text(context.tr('إضافة بوابة ومفتاح')),
             ),
           ],
         ),

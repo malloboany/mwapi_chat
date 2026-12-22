@@ -6,6 +6,8 @@ import 'brand.dart';
 import 'conversation.dart';
 import 'history.dart';
 import 'keys.dart';
+import 'preferences.dart';
+import 'localization.dart';
 import 'setup.dart';
 import 'web_tools.dart';
 
@@ -32,6 +34,7 @@ class _ChatAppState extends State<ChatApp> {
   String? braveKey;
   WebMode webMode = WebMode.auto;
   bool loadFailed = false;
+  AppPreferences preferences = const AppPreferences();
 
   @override
   void initState() {
@@ -44,9 +47,13 @@ class _ChatAppState extends State<ChatApp> {
       final ring = await store.load();
       final searchKey = await store.vault.read(key: 'mwapi.brave_key');
       final searchMode = await store.vault.read(key: 'mwapi.web_mode');
+      final storedPreferences = AppPreferences.decode(
+        await store.vault.read(key: 'mwapi.preferences'),
+      );
       if (mounted) {
         setState(() {
           keys = ring;
+          preferences = storedPreferences;
           braveKey = searchKey;
           webMode =
               WebMode.values
@@ -81,6 +88,11 @@ class _ChatAppState extends State<ChatApp> {
     if (mounted) setState(() => braveKey = value);
   }
 
+  Future<void> savePreferences(AppPreferences next) async {
+    await store.vault.write(key: 'mwapi.preferences', value: next.encode());
+    if (mounted) setState(() => preferences = next);
+  }
+
   @override
   void dispose() {
     client.close();
@@ -89,44 +101,53 @@ class _ChatAppState extends State<ChatApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'محادثات MWAPI',
-      debugShowCheckedModeBanner: false,
-      locale: const Locale('ar'),
-      supportedLocales: const [Locale('ar')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: Brand.theme(Brightness.light),
-      darkTheme: Brand.theme(Brightness.dark),
-      home: switch (keys) {
-        null when loadFailed => Scaffold(
-          body: Center(
-            child: TextButton(
-              onPressed: () {
-                setState(() => loadFailed = false);
-                load();
-              },
-              child: const Text('تعذّرت قراءة المفاتيح. أعد المحاولة'),
+    return PreferencesScope(
+      preferences: preferences,
+      save: savePreferences,
+      child: MaterialApp(
+        title: preferences.language == 'en' ? 'MWAPI Chat' : 'محادثات MWAPI',
+        debugShowCheckedModeBanner: false,
+        locale: preferences.locale,
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: Brand.theme(Brightness.light),
+        darkTheme: Brand.theme(Brightness.dark),
+        home: switch (keys) {
+          null when loadFailed => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () {
+                  setState(() => loadFailed = false);
+                  load();
+                },
+                child: Text(
+                  translate(
+                    'تعذّرت قراءة المفاتيح. أعد المحاولة',
+                    preferences.language,
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-        null => const Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        ),
-        final ring when ring.active == null => KeyForm(
-          (name, key, gateway) =>
-              save(Keyring.empty.add(name, key, gateway: gateway)),
-        ),
-        final ring => Conversation(
-          keys: ring,
-          saveKeys: save,
-          client: client,
-          history: history,
-          braveKey: braveKey,
-          saveBraveKey: saveBraveKey,
-          initialWebMode: webMode,
-          saveWebMode: saveWebMode,
-        ),
-      },
+          null => const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          ),
+          final ring when ring.active == null => KeyForm(
+            (name, key, gateway) =>
+                save(Keyring.empty.add(name, key, gateway: gateway)),
+          ),
+          final ring => Conversation(
+            keys: ring,
+            saveKeys: save,
+            client: client,
+            history: history,
+            braveKey: braveKey,
+            saveBraveKey: saveBraveKey,
+            initialWebMode: webMode,
+            saveWebMode: saveWebMode,
+          ),
+        },
+      ),
     );
   }
 }
