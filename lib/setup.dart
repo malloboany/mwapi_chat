@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'brand.dart';
 import 'chat.dart';
+import 'gateway.dart';
 import 'mwapi.dart';
 
 /// Asks for a key and a name for it. Used on first launch, where the app
@@ -16,7 +18,7 @@ class KeyForm extends StatefulWidget {
   });
 
   /// Saves the name and key. A [ChatError] is shown under the key field.
-  final Future<void> Function(String name, String key) save;
+  final Future<void> Function(String name, String key, Gateway gateway) save;
   final bool adding;
   final String suggestedName;
   @override
@@ -25,18 +27,34 @@ class KeyForm extends StatefulWidget {
 
 class _KeyFormState extends State<KeyForm> {
   final controller = TextEditingController();
+  final address = TextEditingController();
+  int providerIndex = 0;
+  Gateway? get selected => providerIndex < Gateway.presets.length
+      ? Gateway.presets[providerIndex]
+      : null;
+  GatewayProtocol protocol = GatewayProtocol.sub2api;
+  String? addressError;
   late final name = TextEditingController(text: widget.suggestedName);
   bool busy = false;
   String? error;
   @override
   void dispose() {
     controller.dispose();
+    address.dispose();
     name.dispose();
     super.dispose();
   }
 
   Future<void> submit() async {
     if (busy) return;
+    final chosen = selected ?? Gateway.custom('', address.text, protocol);
+    if (chosen == null) {
+      setState(
+        () => addressError =
+            'أدخل عنوان HTTPS أساسياً صالحاً، دون مسار طلب كامل.',
+      );
+      return;
+    }
     final value = controller.text.trim();
     if (value.isEmpty || RegExp(r'\s').hasMatch(value)) {
       setState(() => error = 'ألصق مفتاح API صالحاً.');
@@ -55,7 +73,7 @@ class _KeyFormState extends State<KeyForm> {
       error = null;
     });
     try {
-      await widget.save(name.text.trim(), value);
+      await widget.save(name.text.trim(), value, chosen);
       if (widget.adding && mounted) Navigator.pop(context);
     } on ChatError catch (e) {
       if (mounted) setState(() => error = e.message);
@@ -89,13 +107,101 @@ class _KeyFormState extends State<KeyForm> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'ألصق مفتاح MWAPI وسمّه باسم تعرفه، مثل «Claude» أو «صور». يُحفظ المفتاح في مخزن الجهاز الآمن.',
+                  'اختر الخدمة وألصق مفتاحها. يُحفظ المفتاح في مخزن الجهاز الآمن ويُستخدم فقط مع هذه البوابة.',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     height: 1.5,
                   ),
                 ),
                 const SizedBox(height: 24),
+                DropdownButtonFormField<int>(
+                  initialValue: providerIndex,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'بوابة API'),
+                  items: [
+                    for (var index = 0; index < Gateway.presets.length; index++)
+                      DropdownMenuItem(
+                        value: index,
+                        child: Text(
+                          index == 0
+                              ? 'MWAPI (افتراضي)'
+                              : Gateway.presets[index].name,
+                        ),
+                      ),
+                    DropdownMenuItem<int>(
+                      value: Gateway.presets.length,
+                      child: Text('بوابة مخصصة / Sub2API'),
+                    ),
+                  ],
+                  onChanged: busy
+                      ? null
+                      : (value) => setState(() {
+                          if (value == null) return;
+                          if (providerIndex != value) controller.clear();
+                          providerIndex = value;
+                          addressError = null;
+                          error = null;
+                        }),
+                ),
+                const SizedBox(height: 12),
+                if (selected == null) ...[
+                  TextField(
+                    controller: address,
+                    enabled: !busy,
+                    textDirection: TextDirection.ltr,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      labelText: 'Base URL',
+                      hintText: 'https://gateway.example.com/v1',
+                      helperText: 'اكتب عنوان API الأساسي بحسب توثيق الخدمة.',
+                      errorText: addressError,
+                    ),
+                    onChanged: (_) => setState(() {
+                      addressError = null;
+                      controller.clear();
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<GatewayProtocol>(
+                    initialValue: protocol,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'بروتوكول المحادثة',
+                    ),
+                    items: [
+                      for (final value in GatewayProtocol.values)
+                        DropdownMenuItem(
+                          value: value,
+                          child: Text(value.label),
+                        ),
+                    ],
+                    onChanged: busy
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              setState(() => protocol = value);
+                            }
+                          },
+                  ),
+                ] else
+                  Text(
+                    selected!.baseUrl,
+                    textDirection: TextDirection.ltr,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                if (selected == Gateway.mwapi)
+                  TextButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () => launchUrl(
+                            Uri.parse('https://api.mwapi.dev/home'),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                    icon: const Icon(Icons.open_in_new),
+                    label: const Text('بوابة MWAPI · الحصول على مفتاح'),
+                  ),
+                const SizedBox(height: 16),
                 TextField(
                   controller: name,
                   enabled: !busy,

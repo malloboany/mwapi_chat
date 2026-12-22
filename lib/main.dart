@@ -7,6 +7,7 @@ import 'conversation.dart';
 import 'history.dart';
 import 'keys.dart';
 import 'setup.dart';
+import 'web_tools.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +29,8 @@ class _ChatAppState extends State<ChatApp> {
   final client = http.Client();
   late final history = History.open();
   Keyring? keys;
+  String? braveKey;
+  WebMode webMode = WebMode.auto;
   bool loadFailed = false;
 
   @override
@@ -39,7 +42,19 @@ class _ChatAppState extends State<ChatApp> {
   Future<void> load() async {
     try {
       final ring = await store.load();
-      if (mounted) setState(() => keys = ring);
+      final searchKey = await store.vault.read(key: 'mwapi.brave_key');
+      final searchMode = await store.vault.read(key: 'mwapi.web_mode');
+      if (mounted) {
+        setState(() {
+          keys = ring;
+          braveKey = searchKey;
+          webMode =
+              WebMode.values
+                  .where((mode) => mode.name == searchMode)
+                  .firstOrNull ??
+              WebMode.auto;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => loadFailed = true);
     }
@@ -50,6 +65,20 @@ class _ChatAppState extends State<ChatApp> {
   Future<void> save(Keyring ring) async {
     await store.save(ring);
     if (mounted) setState(() => keys = ring);
+  }
+
+  Future<void> saveWebMode(WebMode mode) async {
+    await store.vault.write(key: 'mwapi.web_mode', value: mode.name);
+    if (mounted) setState(() => webMode = mode);
+  }
+
+  Future<void> saveBraveKey(String? value) async {
+    if (value == null || value.isEmpty) {
+      await store.vault.delete(key: 'mwapi.brave_key');
+    } else {
+      await store.vault.write(key: 'mwapi.brave_key', value: value);
+    }
+    if (mounted) setState(() => braveKey = value);
   }
 
   @override
@@ -84,13 +113,18 @@ class _ChatAppState extends State<ChatApp> {
           body: Center(child: CircularProgressIndicator()),
         ),
         final ring when ring.active == null => KeyForm(
-          (name, key) => save(Keyring.empty.add(name, key)),
+          (name, key, gateway) =>
+              save(Keyring.empty.add(name, key, gateway: gateway)),
         ),
         final ring => Conversation(
           keys: ring,
           saveKeys: save,
           client: client,
           history: history,
+          braveKey: braveKey,
+          saveBraveKey: saveBraveKey,
+          initialWebMode: webMode,
+          saveWebMode: saveWebMode,
         ),
       },
     );

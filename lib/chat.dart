@@ -63,8 +63,31 @@ class ChatError implements Exception {
   String toString() => message;
 }
 
+class WebSource {
+  const WebSource(this.title, this.url, {this.read = false});
+  final String title;
+  final String url;
+  final bool read;
+
+  Json toJson() => {'title': title, 'url': url, 'read': read};
+
+  factory WebSource.fromJson(Json json) => WebSource(
+    json['title'] as String,
+    json['url'] as String,
+    read: json['read'] == true,
+  );
+}
+
 class Turn {
-  const Turn(this.role, this.text, {this.attachment, this.input, this.output});
+  const Turn(
+    this.role,
+    this.text, {
+    this.attachment,
+    this.input,
+    this.output,
+    this.sources = const [],
+    this.notice,
+  });
   final String role;
   final String text;
 
@@ -72,6 +95,8 @@ class Turn {
   final Attachment? attachment;
   final int? input;
   final int? output;
+  final List<WebSource> sources;
+  final String? notice;
 
   /// What the APIs receive: only the user's attachments. A generated
   /// picture stays on the device and is described in [_text] instead.
@@ -149,6 +174,10 @@ class Turn {
     'name': attachment?.name,
     'input': input,
     'output': output,
+    'sources': sources.isEmpty
+        ? null
+        : jsonEncode(sources.map((source) => source.toJson()).toList()),
+    'notice': notice,
   };
 
   factory Turn.fromRow(Map<String, Object?> row) => Turn(
@@ -163,15 +192,23 @@ class Turn {
           ),
     input: row['input'] as int?,
     output: row['output'] as int?,
+    sources: row['sources'] == null
+        ? const []
+        : (jsonDecode(row['sources'] as String) as List)
+              .whereType<Json>()
+              .map(WebSource.fromJson)
+              .toList(),
+    notice: row['notice'] as String?,
   );
 }
 
 class Thread {
-  const Thread(this.id, this.title, this.model, [this.keyId]);
+  const Thread(this.id, this.title, this.model, [this.keyId, this.projectId]);
   final int id;
   final String title;
   final String model;
 
   /// The key last used in this chat, null for chats from before named keys.
   final String? keyId;
+  final int? projectId;
 }

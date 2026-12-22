@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'drawing.dart';
+import 'artifacts.dart';
 
 /// Renders a model reply written in GitHub-flavoured Markdown: headings,
 /// emphasis, lists, quotes, tables, code blocks and tappable links.
@@ -15,8 +16,9 @@ import 'drawing.dart';
 /// Arabic paragraph with English terms stays right-to-left and an English
 /// paragraph stays left-to-right. Code is always left-to-right.
 class MarkdownView extends StatefulWidget {
-  const MarkdownView(this.data, {super.key});
+  const MarkdownView(this.data, {super.key, this.artifacts = true});
   final String data;
+  final bool artifacts;
 
   @override
   State<MarkdownView> createState() => _MarkdownViewState();
@@ -41,7 +43,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   @override
   void didUpdateWidget(MarkdownView old) {
     super.didUpdateWidget(old);
-    if (old.data != widget.data) {
+    if (old.data != widget.data || old.artifacts != widget.artifacts) {
       nodes = _parse(widget.data);
       _reset();
     }
@@ -97,7 +99,12 @@ class _MarkdownViewState extends State<MarkdownView> {
 
   @override
   Widget build(BuildContext context) => child ??= SelectionArea(
-    child: _Builder(context, recognizers, _open).document(nodes),
+    child: _Builder(
+      context,
+      recognizers,
+      _open,
+      widget.artifacts,
+    ).document(nodes),
   );
 }
 
@@ -154,11 +161,14 @@ TextDirection _directionOf(Iterable<md.Node> nodes, TextDirection main) {
 }
 
 class _Builder {
-  _Builder(BuildContext context, this.recognizers, this.open)
-    : colors = Theme.of(context).colorScheme,
+  _Builder(BuildContext context, this.recognizers, this.open, this.artifacts)
+    : context = context,
+      colors = Theme.of(context).colorScheme,
       base = DefaultTextStyle.of(context).style,
       ambient = Directionality.of(context);
 
+  final BuildContext context;
+  final bool artifacts;
   final List<TapGestureRecognizer> recognizers;
   final void Function(String href) open;
   final ColorScheme colors;
@@ -312,6 +322,30 @@ class _Builder {
         ? (code.attributes['class'] ?? '').replaceFirst('language-', '')
         : '';
     final text = pre.textContent.replaceFirst(RegExp(r'\n$'), '');
+    final artifact = Artifact(text, language);
+    void openArtifact() => Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => ArtifactPage(artifact)),
+    );
+    if (artifacts && (artifact.kind == 'html' || artifact.kind == 'markdown')) {
+      return Card(
+        margin: EdgeInsets.zero,
+        child: ListTile(
+          leading: Icon(
+            artifact.kind == 'html' ? Icons.web : Icons.description_outlined,
+            color: colors.primary,
+          ),
+          title: Text(
+            artifact.label,
+            style: base.copyWith(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text('معاينة · ${artifact.extension.toUpperCase()}'),
+          trailing: const Icon(Icons.open_in_new_rounded),
+          onTap: openArtifact,
+        ),
+      );
+    }
+
     final box = Directionality(
       textDirection: TextDirection.ltr,
       child: Container(
@@ -335,6 +369,12 @@ class _Builder {
                       ),
                     ),
                   ),
+                  if (artifacts)
+                    IconButton(
+                      tooltip: 'فتح Artifact',
+                      icon: const Icon(Icons.open_in_new_rounded, size: 19),
+                      onPressed: openArtifact,
+                    ),
                   CopyButton(text, tooltip: 'نسخ الكود'),
                 ],
               ),

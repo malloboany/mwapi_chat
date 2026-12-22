@@ -1,70 +1,391 @@
-# محادثات MWAPI
+<p align="center">
+  <img src="assets/logo.png" alt="MWAPI Chat logo" width="112">
+</p>
 
-تطبيق Flutter بواجهة عربية لـ Android وiOS وmacOS. ألصق مفتاحك في شاشة البداية وسمّه. يحفظه التطبيق في Keychain على أجهزة Apple وفي تخزين محمي بمفاتيح Android Keystore على Android.
+# MWAPI Chat
 
-## المفاتيح
+**An AI chat client for MWAPI, Sub2API gateways and compatible AI APIs, built with Flutter for Android, iOS and macOS.**
 
-- يحتاج التطبيق مفتاحاً واحداً على الأقل للدخول. يمكن إضافة مفاتيح أخرى لاحقاً، مثل مفتاح لمجموعة Claude وآخر لمجموعة OpenAI في MWAPI.
-- زر المفتاح أعلى المحادثة يعرض اسم المفتاح الحالي. يفتح قائمة للتبديل بين المفاتيح، وإضافة مفتاح، وتسمية مفتاح أو حذفه من الجهاز. لا يمكن حذف آخر مفتاح.
-- كل مفتاح يتذكر آخر نموذج اختير معه. كل محادثة تتذكر آخر مفتاح استُخدم فيها، وعند فتحها يعود التطبيق إليه. المحادثات القديمة تبقى على المفتاح الحالي.
-- عند التحديث من نسخة سابقة يُنقل المفتاح المحفوظ تلقائياً باسم «المفتاح الأساسي».
+Use your existing MWAPI API keys or connect another compatible gateway to chat with compatible AI models, generate images, search the web, work with files, and organize conversations from your phone or Mac. The app has an Arabic, right-to-left interface and supports conversations in Arabic, English and other languages supported by your model.
 
-## الشكل
+[English](#english) · [العربية](#العربية) · [Get an MWAPI API key](https://api.mwapi.dev/home) · [Sub2API](https://github.com/Wei-Shaw/sub2api) · [Releases](https://github.com/malloboany/mwapi_chat/releases)
 
-- أيقونة التطبيق وألوانه مأخوذة من هوية [Sub2API](https://github.com/Wei-Shaw/sub2api) (شعاره الكحلي ولون التركواز في لوحة تحكمه)، لأن MWAPI مبني عليه. المصدر في `branding/sub2api-logo.svg`، وهو من مستودع Sub2API المرخّص بـ LGPL-3.0.
-- يتبع التطبيق الوضع الفاتح أو الداكن حسب إعداد الجهاز.
-- لإعادة توليد الأيقونات بعد تعديل الشعار: صدّر الشعار بـ `rsvg-convert` إلى PNG بالمقاسات الموجودة في `android/app/src/main/res/mipmap-*` و`ios/Runner/Assets.xcassets/AppIcon.appiconset` و`macos/Runner/Assets.xcassets/AppIcon.appiconset`، و`assets/logo.png` (512×512) داخل التطبيق. على Android الأيقونة متكيّفة: خلفية كحلية (`ic_launcher_background`) ورمز الشعار (`ic_launcher_foreground`).
+## English
 
-## التشغيل
+### Built for MWAPI and Sub2API users
 
-يتطلب المشروع Flutter 3.50.1 وDart 3.14 أو إصداراً متوافقاً.
+[Sub2API](https://github.com/Wei-Shaw/sub2api) is an open-source AI API gateway that brings access to multiple AI providers together through a unified service. It manages API keys, upstream accounts, model routing, quotas and usage accounting. [MWAPI](https://api.mwapi.dev/home) is the hosted gateway built on Sub2API that this app connects to.
+
+MWAPI Chat brings that gateway to a dedicated mobile and macOS interface. If you already use MWAPI with developer tools or other AI clients, you can reuse your existing MWAPI API key here and access the models and allowance associated with it. Chat and image requests use the same gateway and count against the corresponding account or key according to the service's configuration.
+
+| Component | Role |
+| --- | --- |
+| [Sub2API](https://github.com/Wei-Shaw/sub2api) | Upstream open-source gateway and API architecture |
+| [MWAPI](https://api.mwapi.dev/home) | Hosted service that provides API keys, access to models, balance and usage information |
+| MWAPI Chat | Flutter client for everyday conversations, images, files, web research and AI workspaces |
+
+The default connection is MWAPI (`https://api.mwapi.dev/v1`). You can also use your own Sub2API deployment or another service that provides a compatible API by selecting its preset or entering a custom Base URL. Every saved key belongs to its own gateway and protocol. See [`lib/gateway.dart`](lib/gateway.dart) and [`lib/mwapi.dart`](lib/mwapi.dart) for configuration and request routing.
+
+MWAPI Chat is an independently maintained client. For upstream gateway documentation and issues, visit the [Sub2API repository](https://github.com/Wei-Shaw/sub2api).
+
+### Get started
+
+1. Visit the [MWAPI portal](https://api.mwapi.dev/home) and sign in or create an account.
+2. Obtain an MWAPI API key from your account. If you already have a key for the models you want to use, you can reuse it.
+3. Check [GitHub Releases](https://github.com/malloboany/mwapi_chat/releases) for available app builds, or [build from source](#build-from-source).
+4. Open the app with MWAPI selected by default, give your key a recognizable name, and paste it into the setup screen.
+5. Select a model and start chatting. Open the wallet to check the current key's balance and usage.
+
+If you use Sub2API, run your own gateway or already use MWAPI, [star this repository](https://github.com/malloboany/mwapi_chat) to follow development, and [open an issue](https://github.com/malloboany/mwapi_chat/issues) to share feedback, request integration support or report a compatibility issue. Please remove credentials and private data from any report.
+
+### Gateway settings and supported services
+
+Open **Gateway settings** in the sidebar, choose a saved connection or add a gateway and API key. The first-launch setup also offers provider selection and a link to the MWAPI portal. Existing keys from older versions automatically retain MWAPI as their gateway.
+
+| Service | API Base URL | Chat protocol |
+| --- | --- | --- |
+| [MWAPI](https://api.mwapi.dev/home) (default) | `https://api.mwapi.dev/v1` | Sub2API automatic |
+| [Self-hosted Sub2API](https://github.com/Wei-Shaw/sub2api) | Your HTTPS gateway URL | Sub2API automatic |
+| [OpenRouter](https://openrouter.ai/docs/quickstart) | `https://openrouter.ai/api/v1` | OpenAI Chat Completions |
+| [OpenAI](https://platform.openai.com/docs/api-reference/introduction) | `https://api.openai.com/v1` | OpenAI Chat Completions |
+| [Anthropic](https://platform.claude.com/docs/en/api/overview) | `https://api.anthropic.com/v1` | Anthropic Messages |
+| [DeepSeek](https://api-docs.deepseek.com/) | `https://api.deepseek.com` | OpenAI Chat Completions |
+| [WandAPI](https://wandapi.ai/docs/config/general) | `https://wandapi.ai/v1` | Anthropic Messages |
+
+For a custom connection, enter the service's API Base URL and select Sub2API automatic, OpenAI Chat Completions or Anthropic Messages according to its documentation. A bare Sub2API host receives `/v1` automatically; the other modes use the exact API prefix you enter. Use HTTPS and omit credentials, query parameters and full operation paths such as `/chat/completions`.
+
+Each service requires its own key. The app keeps the gateway associated with the key and uses its credentials only for that gateway. If you continue an existing conversation on another gateway, the app asks before sending its saved context. Model availability, tools, attachments, streaming and image generation vary by service and model; the presets follow the providers' documented interfaces. The wallet is available for Sub2API connections exposing `/v1/usage`. Provider-specific balance APIs and the OpenAI Responses and native Gemini protocols are not currently implemented.
+
+### Features
+
+| Feature | What you can do |
+| --- | --- |
+| Gateways and multiple API keys | Select compatible services or a custom Base URL, and name, add, rename and switch between keys |
+| AI chat | Choose a model, stream replies, stop requests, retry and copy formatted answers |
+| Attachments | Send photos, PDFs, Word documents and supported text files |
+| Image generation and drawings | Generate images with compatible models, render SVG drawings, save and share them |
+| Web search | Search and read public web pages with source links in replies |
+| Memory | Save, edit and forget durable preferences used across chats |
+| Projects | Organize chats with shared instructions and reference files |
+| Voice | Dictate messages, read replies aloud and conduct turn-based voice conversations |
+| Artifacts | Preview interactive HTML, SVG and Markdown, inspect code and export files |
+| Usage and balance | Check wallet or quota information, request counts, token usage and costs |
+| Local history | Reopen conversations, attachments, partial answers and generated images |
+| Appearance | Arabic RTL interface, language-aware message layout, light and dark themes |
+
+#### API keys and models
+
+- At least one key is required. Add multiple keys from MWAPI groups or other configured gateways, and manage them from the key selector at the top of a conversation. The last remaining key cannot be deleted.
+- Each key remembers its last selected model, and each conversation remembers its last key and gateway through that association. Older conversations without a saved key use the first stored key. A previously stored single key is migrated automatically. The key list masks saved key values and identifies malformed keys for correction.
+- Models are fetched using the current key through `GET /v1/models`. You can also enter a model ID manually. Available models and capabilities depend on the gateway and key group.
+
+#### Conversations and attachments
+
+- Text responses support Markdown headings, lists, tables, code and clickable links, with a button for copying the original reply.
+- Attach one image or file per message. Attachments are saved with the conversation and sent again as part of its context when requesting a subsequent reply.
+
+| File type | Limit and behavior |
+| --- | --- |
+| JPEG, PNG, GIF, WebP | Up to 5 MB. Requires a vision-capable model. |
+| PDF | Up to 10 MB. Claude models receive a document through Messages; other models use Chat Completions, subject to gateway/model support. |
+| Word (`.docx`) | The app extracts and sends up to 300 KB of document text. |
+| UTF-8 text, Markdown, CSV, JSON, code | Up to 300 KB of text, included inside the message as a named file. |
+
+The general file limit is 10 MB. Excel workbooks, PowerPoint, legacy `.doc`, archives, audio and video attachments are currently unsupported.
+
+- Conversations are saved automatically in a local SQLite database. Use the sidebar to start a chat or reopen a saved one. The app opens the most recently active conversation on restart.
+- Streaming uses server-sent events (SSE) where supported. Regular JSON responses also work. Stop a request during generation or web search to retain a partial reply. If a connection fails, your message stays in the history. A stream that only sends keepalive pings times out after five minutes without model events. You can retry with streaming or select a retry without streaming to request a regular JSON response. Each retry may incur another charge. Debug builds log request phases, timing and event counts without logging conversation or credential values.
+
+#### Image generation and SVG drawings
+
+- Supported image-model IDs include `gpt-image-*`, `dall-e-*` and Grok image models. These generate an image through `POST /v1/images/generations` and require a gateway exposing a compatible image-generation endpoint. On MWAPI, use an OpenAI or Grok group with image-generation permissions.
+- Generated images appear in the chat with save and share controls, and are retained in history. Later model requests contain a text placeholder for each generated image.
+- SVG code returned in a reply can be rendered as a drawing. View its original code, share it or save it as a PNG with a white background. Saving may require photo or storage permissions depending on the platform.
+
+#### Web search and live tools
+
+- Choose automatic web search, search every message or turn web access off using the web control next to the model selector. The setting is saved on the device.
+- Compatible models can call `web_search` and `web_fetch` through Claude Messages or OpenAI Chat Completions. The app retrieves public results, reads pages and returns source links with the reply. When a model rejects tool calling, the app can fetch public information for relevant queries or links and use it as context.
+- Search uses DuckDuckGo HTML by default, with Bing RSS and DuckDuckGo Lite as fallbacks. An optional Brave Search API key can be added in the search settings and is stored securely.
+- The web reader retrieves accessible text and HTML over HTTPS. JavaScript-rendered sites, authentication-protected pages and binary files may require other tools. Requests have destination and redirect validation, timeouts, size limits and call limits.
+- Token usage across model-tool rounds and source references are saved with the reply when available.
+
+#### Memory, projects, voice and Artifacts
+
+- **Memory.** Enable or disable memory from the sidebar, and add, edit or forget entries. Supported models can also update memory at your request. Saved entries live in the app's local database and are included in model context when memory is enabled. Manual management remains available for models without memory tool support.
+- **Projects.** Create projects with a name, shared instructions and up to eight reference files totaling 15 MB. Start or move conversations into a project to use those references in replies. Deleting a project removes its instructions and references and returns its conversations to the general list.
+- **Voice.** Use the microphone for dictation, edit the recognized text and send it. The headset starts a turn-based voice session using speech recognition, model replies and system text-to-speech. Choose Arabic or English for speech, or read a saved reply aloud. Availability depends on platform speech services, installed languages and microphone permissions. On Android, if a voice or speech engine is unavailable, open **Voice setup and language download** from the error message. It offers shortcuts to text-to-speech settings, the voice-data installer, and [Google's speech engine on Google Play](https://play.google.com/store/apps/details?id=com.google.android.tts). On Samsung, the manual path is Settings → General management → Text-to-speech → Preferred engine settings → Install voice data. Select Arabic, return to MWAPI Chat and tap the reply's speaker icon again.
+- **Artifacts.** Open generated HTML pages and Markdown documents from cards, or open an Artifact from a code block. Preview HTML, SVG and Markdown, view or copy the code, and save files. HTML previews run in an isolated WebView with local JavaScript and restrictions on network access, navigation and file access. Artifact content is retained with the conversation.
+
+#### Balance and usage
+
+For Sub2API connections, the wallet fetches `GET /v1/usage` with the selected key. Depending on the gateway response, it shows balance, available quota, spending limits, expiration, daily and total requests, tokens and costs. Replies also display input/output token counts when the model returns them.
+
+### Gateway API integration
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /v1/models` | List the models accessible with the selected key |
+| `POST /v1/messages` | Claude-compatible chat, attachments, streaming and tools |
+| `POST /v1/chat/completions` | OpenAI-compatible chat, attachments, streaming and tools |
+| `POST /v1/images/generations` | Generate images using supported models |
+| `GET /v1/usage` | Retrieve key balance, limits and usage |
+
+In Sub2API automatic mode the client uses Messages first and switches to Chat Completions for a model when the gateway explicitly rejects the Messages route for its group. It remembers that choice for the running client. Explicit OpenAI mode uses Chat Completions with Bearer authentication, while explicit Anthropic mode uses Messages with `x-api-key`. Other providers receive the same operation paths relative to their configured API Base URL. Model-generated text, conversation context, attachments and optional tool results travel through the gateway. Routing, model access and billing are determined by the service.
+
+### Build from source
+
+Requirements are Flutter 3.50.1 and Dart 3.14, or a compatible version, with the platform SDK configured for Android, iOS or macOS.
 
 ```sh
+git clone https://github.com/malloboany/mwapi_chat.git
+cd mwapi_chat
 flutter pub get
 flutter run
 ```
 
-للتشغيل على الماك استخدم `flutter run -d macos`.
+To run on macOS:
 
-### نسخة Android موقّعة
+```sh
+flutter run -d macos
+```
+
+To build Android:
 
 ```sh
 flutter build apk --release
 ```
 
-- تخرج النسخة في `build/app/outputs/flutter-apk/app-release.apk`. فيها معماريات arm64-v8a وarmeabi-v7a وx86_64، فتعمل على هواتف Android الحديثة والقديمة والمحاكيات.
-- يوقّعها Gradle بمفتاح الإصدار المذكور في `android/key.properties` (`storeFile` و`keyAlias` وكلمات المرور). الملف والمفتاح خارج git. إذا لم يوجد الملف، تُوقّع بمفتاح التطوير.
-- احتفظ بنسخة احتياطية من ملف المفتاح وكلمة مروره. التحديثات اللاحقة يجب أن تُوقّع بالمفتاح نفسه، وإلا لن تُثبّت فوق النسخة الموجودة.
-- لا يمكن تثبيت نسخة موقّعة بمفتاح الإصدار فوق نسخة تطوير على الجهاز نفسه. احذف نسخة التطوير أولاً، وهذا يحذف المفاتيح والمحادثات المحفوظة فيها.
-- فحص Lint معطّل في بناء الإصدار لأن Lint في Android Gradle Plugin 9.3 يتعطّل مع JDK 17. انظر `android/app/build.gradle.kts`.
+The APK is written to `build/app/outputs/flutter-apk/app-release.apk` and includes arm64-v8a, armeabi-v7a and x86_64.
 
-## المحادثات والصور
+- Release signing reads `android/key.properties`, including `storeFile`, `keyAlias`, and signing passwords. Keep this file and the keystore outside version control. The build falls back to the debug signing key if the release configuration is absent.
+- Back up the release keystore and its passwords privately. Android updates must be signed with the same key. Switching from a debug-signed installation to a release-signed installation requires uninstalling the existing app, which removes its local data.
+- Release Lint is disabled in [`android/app/build.gradle.kts`](android/app/build.gradle.kts) because Android Gradle Plugin 9.3 Lint fails under JDK 17.
 
-- اختر النموذج من أعلى المحادثة. يطلب التطبيق قائمة النماذج المتاحة لمفتاحك من `GET /v1/models`، ويمكن إدخال معرّف يدوياً.
-- زر الإرفاق (المشبك) يرفق صورة من المعرض أو ملفاً واحداً مع الرسالة:
-  - الصور: JPEG وPNG وGIF وWebP حتى 5 ميغابايت. استخدم نموذجاً يدعم الرؤية.
-  - PDF حتى 10 ميغابايت. مع نماذج Claude يُرسل كمستند عبر `/v1/messages`. مع النماذج الأخرى يُرسل عبر `/v1/chat/completions`، لأن Sub2API يقرأ ملفات PDF في صيغة Messages لنماذج Claude فقط.
-  - مستندات Word (docx): يستخرج التطبيق نصها ويرسله.
-  - الملفات النصية بترميز UTF-8 (txt وmd وcsv وjson والكود وغيرها): يُرسل نصها داخل الرسالة ضمن `<file name="…">`، وهذا يعمل مع كل النماذج. الحد 300 كيلوبايت من النص.
-  - لا يدعم التطبيق ملفات Excel وPowerPoint وdoc القديمة والملفات المضغوطة والصوت والفيديو.
-- تُحفظ المرفقات مع المحادثة، وتُرسل مع كل رد لاحق في المحادثة نفسها لأن النموذج لا يتذكر ما سبق.
-- يرسل التطبيق نصوص المحادثة الحالية وصورها إلى `POST /v1/messages` عند طلب كل رد. إذا كانت مجموعة المفتاح لا تسمح بهذا المسار لنموذج ما (مثل نماذج DeepSeek في مجموعات OpenAI)، يعيد التطبيق الطلب بصيغة `POST /v1/chat/completions` ويستخدمها لهذا النموذج حتى إغلاق التطبيق. يحفظ الرسائل والصور تلقائياً على الجهاز في SQLite.
-- تظهر ردود النموذج منسّقة (Markdown): عناوين وقوائم وجداول وكود وروابط تفتح في المتصفح. زر النسخ تحت الرد ينسخه كما كتبه النموذج.
-- نماذج الصور (`gpt-image-*` و`dall-e-*` ونماذج صور Grok) تولّد صورة حقيقية من وصف نصي عبر `POST /v1/images/generations`. تعمل فقط مع مفتاح من مجموعة OpenAI أو Grok في MWAPI. تظهر الصورة في المحادثة مع زرّي «حفظ في المعرض» و«مشاركة»، وتُحفظ في السجل. لا تُرسل الصور المولّدة إلى النموذج في الرسائل التالية؛ يصله بدلاً منها نص «[صورة مولّدة]».
-- نماذج Claude ترسم بكود SVG. إذا احتوى الرد على كود SVG يعرضه التطبيق كرسمة، مع زر «حفظ في المعرض» (صورة PNG بخلفية بيضاء) وزر «مشاركة» وزر «عرض الكود». على iOS وmacOS يطلب النظام إذن إضافة الصور مرة واحدة، وعلى Android 10 وما قبله يطلب إذن التخزين.
-- افتح القائمة الجانبية لبدء محادثة جديدة أو العودة إلى محادثة محفوظة. في أسفلها رابط المطوّر «By m.alloboany» على LinkedIn. عند إعادة فتح التطبيق تظهر المحادثة الأحدث نشاطاً.
-- إذا انقطع الاتصال، تبقى الرسالة في السجل. «إعادة طلب الرد» ترسل الطلب مجدداً وقد تُحتسب كطلب جديد لدى المزود.
-
-## الرصيد والاستخدام
-
-زر المحفظة يستعلم من `GET /v1/usage` باستخدام المفتاح الحالي. يعرض رصيد المحفظة أو الحصة المتبقية، وطلبات اليوم وتكلفتها وإجماليات الاستخدام بحسب الحقول التي تعيدها الخدمة. تظهر رموز الإدخال والإخراج أيضاً تحت الرد إذا أرسلها النموذج.
-
-[بوابة MWAPI](https://api.mwapi.dev/home) · [صيغة استعلام الاستخدام في Sub2API](https://github.com/Wei-Shaw/sub2api/blob/main/frontend/src/views/KeyUsageView.vue) · [تنسيق الصور في Anthropic Messages](https://platform.claude.com/docs/en/build-with-claude/vision) · [توليد الصور في Sub2API](https://github.com/Wei-Shaw/sub2api/blob/main/backend/internal/service/openai_images.go)
-
-## الاختبار
+Run the local automated tests:
 
 ```sh
 flutter test
 ```
 
-تستخدم الاختبارات ردوداً تجريبية محلية. لتجربة حسابك فعلياً ألصق مفتاحك داخل التطبيق، افتح المحفظة، ثم اختر نموذجاً يدعم الصور وأرسل رسالة.
+Tests use local mock responses. To try your account with the real service, enter your key in the app, open the wallet and send a message with a supported model.
+
+### Privacy and repository security
+
+- API keys are entered by the user and saved in platform secure storage (Apple Keychain or storage protected by Android Keystore). Gateway requests use HTTPS and use only the key assigned to that connection. API keys are kept out of third-party search and external image-download requests; authenticated model and usage requests do not follow redirects. Image downloads check the destination origin again after each redirect.
+- Conversations, attachments, project files and memories are stored locally in SQLite and may contain private information. Model requests include relevant conversation data, project context and enabled memories. The selected search provider receives search queries; the OS may use its speech recognition service.
+- Keep real API keys, tokens, passwords, `.env` files, signing material, private databases, service credentials and private user documents outside Git. Use placeholders in examples and mock credentials in tests.
+- Review staged changes and run secret scanning before publishing. GitHub Actions checks pushed commits and pull requests for leaked secrets. If a secret has ever been exposed, revoke or rotate it immediately.
+
+### Credits and references
+
+- [Sub2API](https://github.com/Wei-Shaw/sub2api) — the upstream gateway and the inspiration for the app's navy and teal visual identity. Its original logo asset is preserved in [`branding/sub2api-logo.svg`](branding/sub2api-logo.svg); the upstream project uses [LGPL-3.0](https://github.com/Wei-Shaw/sub2api/blob/main/LICENSE).
+- [MWAPI portal](https://api.mwapi.dev/home) — hosted service used by the app.
+- [Sub2API usage implementation](https://github.com/Wei-Shaw/sub2api/blob/main/frontend/src/views/KeyUsageView.vue), [Sub2API image generation](https://github.com/Wei-Shaw/sub2api/blob/main/backend/internal/service/openai_images.go) and [Anthropic Messages vision format](https://platform.claude.com/docs/en/build-with-claude/vision).
+- App developer — [Mohammed Alloboany](https://www.linkedin.com/in/mohammed-alloboany/).
+
+The app follows the device's light/dark appearance. To regenerate icons following a logo change, export the SVG to PNG with `rsvg-convert` for the sizes in `android/app/src/main/res/mipmap-*`, `ios/Runner/Assets.xcassets/AppIcon.appiconset`, `macos/Runner/Assets.xcassets/AppIcon.appiconset` and `assets/logo.png` (512×512). Android uses adaptive foreground and background launcher layers.
+
+---
+
+<div dir="rtl" lang="ar">
+
+## العربية
+
+**محادثات MWAPI — تطبيق ذكاء اصطناعي لمنظومة MWAPI وSub2API وبوابات API المتوافقة، مبني باستخدام Flutter لأجهزة Android وiOS وmacOS.**
+
+استخدم مفاتيح MWAPI الموجودة لديك أو اتصل ببوابة أخرى متوافقة للدردشة مع نماذج الذكاء الاصطناعي، وتوليد الصور، والبحث في الإنترنت، والعمل على الملفات والمشاريع مباشرةً من الهاتف أو الماك. يدعم التطبيق واجهة عربية من اليمين إلى اليسار والمحادثات بالعربية والإنجليزية وغيرها من اللغات التي يدعمها النموذج.
+
+[English](#english) · [الحصول على مفتاح MWAPI](https://api.mwapi.dev/home) · [مشروع Sub2API](https://github.com/Wei-Shaw/sub2api) · [إصدارات التطبيق](https://github.com/malloboany/mwapi_chat/releases)
+
+### العلاقة مع MWAPI وSub2API
+
+مشروع [Sub2API](https://github.com/Wei-Shaw/sub2api) هو بوابة API مفتوحة المصدر تجمع الوصول إلى مزوّدي نماذج الذكاء الاصطناعي ضمن خدمة موحّدة. تدير البوابة مفاتيح API وحسابات المزوّدين وتوجيه طلبات النماذج والحصص واحتساب الاستخدام. أما [MWAPI](https://api.mwapi.dev/home) فهي خدمة البوابة المستضافة المبنية على Sub2API التي يتصل بها التطبيق.
+
+يوفر تطبيق محادثات MWAPI واجهة مخصصة للهاتف والماك للاستفادة اليومية من هذه الخدمة. إذا كنت تستخدم MWAPI بالفعل مع أدوات البرمجة أو تطبيقات الذكاء الاصطناعي الأخرى، يمكنك استخدام مفتاحك الحالي داخل التطبيق والوصول إلى النماذج والحصة المرتبطة به. تمر طلبات المحادثة وتوليد الصور عبر البوابة نفسها ويُحتسب استخدامها بحسب حسابك أو إعدادات مفتاحك في الخدمة.
+
+| المكوّن | دوره |
+| --- | --- |
+| [Sub2API](https://github.com/Wei-Shaw/sub2api) | البوابة مفتوحة المصدر والبنية البرمجية للـ API |
+| [MWAPI](https://api.mwapi.dev/home) | الخدمة المستضافة التي توفر المفاتيح والوصول إلى النماذج والرصيد وبيانات الاستخدام |
+| محادثات MWAPI | تطبيق Flutter للمحادثات والصور والملفات والبحث ومساحات العمل |
+
+الاتصال الافتراضي هو MWAPI عبر `https://api.mwapi.dev/v1`. يمكنك الاتصال بخادم Sub2API الخاص بك أو بخدمة أخرى توفر API متوافقاً من خلال اختيار الخدمة الجاهزة أو كتابة عنوان Base URL مخصص. يرتبط كل مفتاح محفوظ ببوابته وبروتوكوله الخاص. راجع [`lib/gateway.dart`](lib/gateway.dart) و[`lib/mwapi.dart`](lib/mwapi.dart) لإعداد الاتصال وتوجيه الطلبات.
+
+يُطوّر تطبيق محادثات MWAPI بشكل مستقل. يمكن الرجوع إلى [مستودع Sub2API](https://github.com/Wei-Shaw/sub2api) لتوثيق البوابة الأصلية ومشكلاتها.
+
+### ابدأ الاستخدام
+
+1. انتقل إلى [بوابة MWAPI](https://api.mwapi.dev/home) وسجّل الدخول أو أنشئ حساباً.
+2. احصل على مفتاح MWAPI من حسابك. يمكنك استخدام مفتاحك الحالي إذا كان يسمح بالوصول إلى النماذج التي تريدها.
+3. راجع [إصدارات GitHub](https://github.com/malloboany/mwapi_chat/releases) لمعرفة النسخ المتاحة، أو [ابنِ التطبيق من الكود المصدري](#البناء-من-الكود-المصدري).
+4. افتح التطبيق مع تحديد MWAPI افتراضياً، واختر اسماً واضحاً لمفتاحك، ثم ألصقه في شاشة البداية.
+5. اختر النموذج وابدأ المحادثة. افتح المحفظة لمراجعة الرصيد والاستخدام للمفتاح الحالي.
+
+إذا كنت تستخدم MWAPI أو تدير خدمة Sub2API خاصة بك، [تابع المستودع وضع نجمة له](https://github.com/malloboany/mwapi_chat) لمتابعة التطوير، و[افتح Issue](https://github.com/malloboany/mwapi_chat/issues) لمشاركة اقتراحاتك أو طلب دعم التكامل أو الإبلاغ عن مشكلات التوافق. احذف بيانات الاعتماد والمعلومات الخاصة من أي بلاغ قبل نشره.
+
+### إعدادات البوابات والخدمات المتوافقة
+
+افتح **إعدادات البوابات** من القائمة الجانبية، ثم اختر اتصالاً محفوظاً أو أضف بوابة ومفتاحاً جديدين. توفر شاشة البداية أيضاً إمكانية اختيار الخدمة ورابطاً لفتح بوابة MWAPI. تبقى مفاتيح النسخ السابقة مرتبطة بخدمة MWAPI تلقائياً.
+
+| الخدمة | عنوان API الأساسي | بروتوكول المحادثة |
+| --- | --- | --- |
+| [MWAPI](https://api.mwapi.dev/home) (افتراضي) | `https://api.mwapi.dev/v1` | Sub2API تلقائي |
+| [Sub2API مستضاف ذاتياً](https://github.com/Wei-Shaw/sub2api) | عنوان بوابتك عبر HTTPS | Sub2API تلقائي |
+| [OpenRouter](https://openrouter.ai/docs/quickstart) | `https://openrouter.ai/api/v1` | OpenAI Chat Completions |
+| [OpenAI](https://platform.openai.com/docs/api-reference/introduction) | `https://api.openai.com/v1` | OpenAI Chat Completions |
+| [Anthropic](https://platform.claude.com/docs/en/api/overview) | `https://api.anthropic.com/v1` | Anthropic Messages |
+| [DeepSeek](https://api-docs.deepseek.com/) | `https://api.deepseek.com` | OpenAI Chat Completions |
+| [WandAPI](https://wandapi.ai/docs/config/general) | `https://wandapi.ai/v1` | Anthropic Messages |
+
+لإعداد بوابة مخصصة، أدخل عنوان API الأساسي واختر Sub2API تلقائي أو OpenAI Chat Completions أو Anthropic Messages بحسب توثيق الخدمة. يُضاف `/v1` تلقائياً إلى عنوان Sub2API دون مسار، بينما تستخدم الأوضاع الأخرى المسار الأساسي كما تدخلُه. استخدم HTTPS دون بيانات اعتماد في العنوان أو معاملات استعلام أو مسار طلب كامل مثل `/chat/completions`.
+
+تحتاج كل خدمة إلى مفتاحها الخاص. يحتفظ التطبيق بعنوان البوابة لكل مفتاح ويستخدم بيانات اعتماده معها فقط. عند متابعة محادثة محفوظة عبر بوابة أخرى، يطلب التطبيق تأكيد إرسال سياقها السابق. تختلف إتاحة النماذج والأدوات والمرفقات والبث وتوليد الصور بحسب الخدمة والنموذج، وتستند الإعدادات الجاهزة إلى توثيق الخدمات. تتاح المحفظة لاتصالات Sub2API التي توفر `/v1/usage`. واجهات الرصيد الخاصة بالخدمات وبروتوكولا OpenAI Responses وGemini الأصلي غير مدعومة حالياً.
+
+### الميزات
+
+| الميزة | ما يمكنك فعله |
+| --- | --- |
+| البوابات ومفاتيح API متعددة | اختيار خدمة متوافقة أو عنوان مخصص وإضافة المفاتيح وتسميتها وإدارتها والتبديل بينها |
+| المحادثات | اختيار النموذج والبث المباشر والإيقاف وإعادة الطلب ونسخ الردود المنسّقة |
+| المرفقات | إرسال الصور وملفات PDF وWord والملفات النصية المدعومة |
+| توليد الصور والرسم | توليد الصور وعرض رسومات SVG وحفظها ومشاركتها |
+| البحث في الإنترنت | البحث وقراءة صفحات الويب العامة مع إرفاق روابط المصادر |
+| الذاكرة | حفظ التفضيلات وتعديلها ونسيانها لاستخدامها عبر المحادثات |
+| المشاريع | تنظيم المحادثات ضمن مشاريع لها تعليمات وملفات مشتركة |
+| الصوت | إملاء الرسائل وقراءة الردود وإجراء محادثات صوتية بتبادل الأدوار |
+| Artifacts | معاينة HTML التفاعلي وSVG وMarkdown وعرض الكود وتصدير الملفات |
+| الرصيد والاستخدام | مراجعة المحفظة والحصص والطلبات والرموز والتكاليف |
+| السجل المحلي | العودة إلى المحادثات والمرفقات والردود الجزئية والصور المولدة |
+| الشكل | واجهة عربية واتجاه النص بحسب اللغة ووضع فاتح وداكن |
+
+#### المفاتيح والنماذج
+
+- يحتاج التطبيق مفتاحاً واحداً على الأقل. يمكن إضافة مفاتيح لمجموعات MWAPI أو لخدمات متوافقة أخرى وإدارتها من زر المفتاح أعلى المحادثة، بما يشمل التبديل وإعادة التسمية والحذف. لا يمكن حذف المفتاح الأخير.
+- يتذكر كل مفتاح آخر نموذج اختير معه، وتتذكر كل محادثة آخر مفتاح استُخدم فيها. تستخدم المحادثات القديمة دون مفتاح مرتبط أول مفتاح محفوظ. يُنقل المفتاح المحفوظ من النسخ السابقة تلقائياً. تعرض قائمة المفاتيح قيماً مخفية جزئياً وتحدد المفاتيح غير الصالحة لتصحيحها.
+- تُجلب النماذج المتاحة للمفتاح عبر `GET /v1/models`، ويمكن إدخال معرّف نموذج يدوياً. تتحدد الميزات والنماذج المتاحة بحسب البوابة ومجموعة المفتاح.
+
+#### المحادثات والمرفقات
+
+- تظهر الردود بتنسيق Markdown مع العناوين والقوائم والجداول والكود والروابط القابلة للفتح، ويمكن نسخ الرد الأصلي.
+- يمكن إرفاق صورة أو ملف واحد لكل رسالة. تُحفظ المرفقات ضمن المحادثة ويُعاد إرسالها مع سياقها عند طلب رد لاحق.
+
+| نوع الملف | الحد وطريقة التعامل |
+| --- | --- |
+| JPEG وPNG وGIF وWebP | حتى 5 ميغابايت، وتتطلب نموذجاً يدعم الرؤية. |
+| PDF | حتى 10 ميغابايت؛ يرسل إلى Claude بصيغة مستند عبر Messages، وللنماذج الأخرى عبر Chat Completions بحسب الدعم. |
+| Word (`.docx`) | يستخرج التطبيق نص المستند ويرسله بحد أقصى 300 كيلوبايت من النص. |
+| النصوص UTF-8 وMarkdown وCSV وJSON والكود | حتى 300 كيلوبايت من النص، يُضاف إلى سياق الرسالة باسم الملف. |
+
+الحد العام للملفات 10 ميغابايت. ملفات Excel وPowerPoint و`doc` القديمة والملفات المضغوطة والصوت والفيديو غير مدعومة حالياً كمرفقات.
+
+- يحفظ التطبيق المحادثات تلقائياً في قاعدة SQLite محلية. من القائمة الجانبية يمكنك بدء محادثة جديدة أو العودة إلى محادثة محفوظة. عند إعادة تشغيل التطبيق تظهر آخر محادثة نشطة.
+- تظهر الردود تدريجياً عبر SSE عند دعمه. يدعم التطبيق أيضاً الردود بصيغة JSON العادية. يمكن إيقاف الطلب أثناء الرد أو البحث مع حفظ الإجابة الجزئية. عند انقطاع الاتصال تبقى رسالتك محفوظة. ينتهي انتظار البث بعد خمس دقائق متواصلة دون أحداث من النموذج حتى لو استمرت نبضات الاتصال. يمكنك إعادة الطلب مع البث أو اختيار إعادة الطلب بدون بث للحصول على استجابة JSON عادية. قد تُحتسب كل إعادة طلب كطلب جديد. تسجل نسخ التطوير مراحل الطلب وتوقيته وعدد أحداث البث دون تسجيل محتوى المحادثة أو قيم بيانات الاعتماد.
+
+#### توليد الصور ورسومات SVG
+
+- تدعم ميزة توليد الصور معرّفات مثل `gpt-image-*` و`dall-e-*` ونماذج صور Grok عبر `POST /v1/images/generations`، بشرط أن توفر البوابة مسار توليد صور متوافقاً. في MWAPI يلزم مفتاح من مجموعة OpenAI أو Grok تتيح توليد الصور.
+- تظهر الصور الناتجة في المحادثة مع أزرار الحفظ والمشاركة، وتُحفظ في السجل. تُستبدل الصورة المولّدة في سياق الطلبات اللاحقة بوصف نصي يشير إلى وجودها.
+- يعرض التطبيق كود SVG الصادر في الرد كرسمة قابلة للعرض والمشاركة أو الحفظ بصيغة PNG بخلفية بيضاء، مع إمكانية فتح الكود الأصلي. قد يتطلب الحفظ إذن الصور أو التخزين بحسب النظام.
+
+#### البحث في الإنترنت والأدوات المباشرة
+
+- يمكنك اختيار البحث التلقائي أو البحث مع كل رسالة أو إيقاف الويب من الزر بجوار النموذج. يحفظ التطبيق الإعداد على الجهاز.
+- تستطيع النماذج الداعمة للأدوات استدعاء `web_search` و`web_fetch` بصيغتي Claude Messages وOpenAI Chat Completions. يسترجع التطبيق النتائج العامة ويقرأ الصفحات ويعرض روابط المصادر. عند تعذّر استدعاء الأدوات، يمكنه جلب معلومات عامة للاستفسارات المناسبة أو الروابط ضمن سياق الرد.
+- يستخدم البحث DuckDuckGo HTML افتراضياً، ثم Bing RSS وDuckDuckGo Lite عند تعذّر النتائج. يمكنك إضافة مفتاح Brave Search API اختياري عبر إعدادات البحث، ويُحفظ في التخزين الآمن.
+- تقرأ أداة الويب النص وHTML المتاح عبر HTTPS. قد تحتاج المواقع المعتمدة على JavaScript أو تسجيل الدخول والملفات الثنائية إلى أدوات أخرى. تشمل الحماية التحقق من الوجهات والتحويلات وتقييد المهلة وحجم البيانات وعدد الاستدعاءات.
+- تُحفظ روابط المصادر واستخدام الرموز المجمّع عبر جولات استدعاء النموذج والأدوات عند توفرها.
+
+#### الذاكرة والمشاريع والصوت والـ Artifacts
+
+- **الذاكرة.** فعّلها أو عطّلها من القائمة الجانبية، وأضف المعلومات أو عدّلها أو انسها. يمكن للنماذج الداعمة للأدوات تحديث الذاكرة بطلبك. تُحفظ المعلومات في قاعدة بيانات التطبيق المحلية وتُرسل ضمن سياق النموذج عند تفعيلها. تبقى الإدارة اليدوية متاحة للنماذج التي لا تدعم أدوات الذاكرة.
+- **المشاريع.** أنشئ مشروعاً باسم وتعليمات مشتركة وما يصل إلى ثمانية ملفات مرجعية بمجموع 15 ميغابايت. ابدأ أو انقل المحادثات إلى المشروع للاستفادة من المراجع. حذف المشروع يزيل تعليماته ومراجعه ويعيد محادثاته إلى القائمة العامة.
+- **الصوت.** استخدم زر الميكروفون لإملاء الرسالة وتحريرها قبل إرسالها. تبدأ سماعة الرأس محادثة صوتية بتبادل الأدوار عبر التعرّف على الكلام وإرسال الطلب وقراءة الرد بخدمات النظام. يمكنك اختيار العربية أو الإنجليزية أو قراءة رد محفوظ بصوت مسموع. تتحدد الإتاحة بخدمات النظام واللغات المثبتة وإذن الميكروفون. على Android، عند تعذّر قراءة النص بسبب غياب الصوت أو المحرك، افتح **إعداد الصوت وتحميل اللغة** من رسالة الخطأ. تظهر اختصارات إلى إعدادات النطق وتثبيت بيانات الصوت و[محرك Google على متجر Google Play](https://play.google.com/store/apps/details?id=com.google.android.tts). على Samsung يمكنك أيضاً الانتقال إلى الإعدادات ← الإدارة العامة ← تحويل النص إلى كلام ← إعدادات المحرك المفضل ← تثبيت بيانات الصوت. اختر العربية ثم عد إلى التطبيق واضغط أيقونة قراءة الرد مجدداً.
+- **Artifacts.** افتح صفحات HTML التفاعلية ومستندات Markdown من البطاقات، أو افتح Artifact من الكود. تتيح الشاشة معاينة HTML وSVG وMarkdown وعرض الكود ونسخه وحفظ الملفات. تعمل معاينة HTML في WebView معزول مع JavaScript محلي وقيود على طلبات الشبكة والتنقل والملفات. يُحفظ المحتوى مع المحادثة.
+
+#### الرصيد والاستخدام
+
+في اتصالات Sub2API، يستعلم زر المحفظة من `GET /v1/usage` باستخدام المفتاح المحدد. يعرض الرصيد أو الحصة المتبقية وحدود الإنفاق وتاريخ الصلاحية وطلبات اليوم والإجمالي والرموز والتكاليف بحسب الحقول التي ترسلها البوابة. تظهر رموز الإدخال والإخراج تحت الرد إذا أعادها النموذج.
+
+### التكامل البرمجي مع البوابة
+
+| المسار | الوظيفة |
+| --- | --- |
+| `GET /v1/models` | عرض النماذج المتاحة للمفتاح |
+| `POST /v1/messages` | محادثات ومرفقات وبث وأدوات متوافقة مع Claude |
+| `POST /v1/chat/completions` | محادثات ومرفقات وبث وأدوات متوافقة مع OpenAI |
+| `POST /v1/images/generations` | توليد الصور عبر النماذج المدعومة |
+| `GET /v1/usage` | الاستعلام عن الرصيد والحصص والاستخدام |
+
+في وضع Sub2API التلقائي، يبدأ التطبيق بصيغة Messages، ويتحول إلى Chat Completions عندما ترفض البوابة صراحةً مسار Messages لمجموعة النموذج، ويتذكر المسار المستخدم طوال تشغيل عميل الاتصال. يستخدم وضع OpenAI مسار Chat Completions مع مصادقة Bearer، ويستخدم وضع Anthropic مسار Messages مع `x-api-key`. تتحدد عناوين الطلبات بحسب Base URL الخاص بكل خدمة. تمر الردود وسياق المحادثة والمرفقات ونتائج الأدوات عبر البوابة. تتحكم الخدمة بتوجيه الطلبات والوصول إلى النماذج واحتساب الاستخدام.
+
+### البناء من الكود المصدري
+
+يتطلب المشروع Flutter 3.50.1 وDart 3.14 أو إصداراً متوافقاً، مع إعداد أدوات بناء النظام المطلوب (Android أو iOS أو macOS).
+
+<div dir="ltr">
+
+```sh
+git clone https://github.com/malloboany/mwapi_chat.git
+cd mwapi_chat
+flutter pub get
+flutter run
+```
+
+</div>
+
+للتشغيل على macOS:
+
+<div dir="ltr">
+
+```sh
+flutter run -d macos
+```
+
+</div>
+
+لبناء Android:
+
+<div dir="ltr">
+
+```sh
+flutter build apk --release
+```
+
+</div>
+
+تخرج نسخة APK في `build/app/outputs/flutter-apk/app-release.apk` وتشمل معماريات arm64-v8a وarmeabi-v7a وx86_64.
+
+- يقرأ توقيع الإصدار من `android/key.properties`، بما يشمل `storeFile` و`keyAlias` وكلمات مرور التوقيع. يجب حفظ الملف ومفتاح التوقيع خارج Git. عند غياب إعداد التوقيع تُبنى النسخة بمفتاح التطوير.
+- احتفظ بنسخة احتياطية خاصة لمفتاح الإصدار وكلمات مروره. تتطلب تحديثات Android المفتاح نفسه. الانتقال من نسخة موقّعة بمفتاح التطوير إلى نسخة الإصدار يتطلب حذف التطبيق المثبّت، ما يحذف بياناته المحلية.
+- فحص Lint معطّل في [`android/app/build.gradle.kts`](android/app/build.gradle.kts) لأن Lint في Android Gradle Plugin 9.3 يتعطل مع JDK 17.
+
+لتشغيل الاختبارات المحلية:
+
+<div dir="ltr">
+
+```sh
+flutter test
+```
+
+</div>
+
+تستخدم الاختبارات ردوداً محلية تجريبية. لتجربة الخدمة الفعلية بحسابك، أدخل مفتاحك داخل التطبيق وافتح المحفظة وأرسل رسالة باستخدام نموذج مدعوم.
+
+### الخصوصية وأمان المستودع
+
+- تُحفظ مفاتيح API التي يدخلها المستخدم في التخزين الآمن للنظام (Apple Keychain أو التخزين المحمي بمفاتيح Android Keystore). تتصل طلبات البوابات عبر HTTPS وبالمفتاح المرتبط بكل اتصال فقط. لا تُرسل مفاتيح البوابات في طلبات محركات البحث أو تنزيل الصور من المضيفات الخارجية، ولا تتبع طلبات النماذج والاستخدام الموثقة تحويلات البوابة، ويُعاد التحقق من عنوان تنزيل الصور بعد كل تحويل.
+- تُحفظ المحادثات والمرفقات وملفات المشاريع والذاكرة محلياً في SQLite، وقد تحتوي على معلومات خاصة. تشمل طلبات النموذج بيانات المحادثة والمشروع والذاكرة عند تفعيلها. تصل كلمات البحث إلى مزوّد البحث المحدد، وقد يستخدم النظام خدمة التعرف على الكلام الخاصة به.
+- احتفظ بمفاتيح API الحقيقية والرموز وكلمات المرور وملفات `.env` وملفات التوقيع وقواعد البيانات الخاصة وبيانات اعتماد الخدمات ومستندات المستخدمين خارج Git. استخدم قيماً وهمية في الأمثلة والاختبارات.
+- راجع التغييرات المجهزة للرفع وافحصها بحثاً عن الأسرار قبل النشر. تعمل GitHub Actions على فحص التعديلات المرفوعة وطلبات الدمج. عند انكشاف أي مفتاح يجب إلغاؤه أو استبداله فوراً.
+
+### المصادر والشكر
+
+- [Sub2API](https://github.com/Wei-Shaw/sub2api) — البوابة الأصلية ومصدر الهوية البصرية الكحلية والتركواز للتطبيق. الشعار الأصلي محفوظ في [`branding/sub2api-logo.svg`](branding/sub2api-logo.svg)، والمشروع الأصلي مرخّص بـ [LGPL-3.0](https://github.com/Wei-Shaw/sub2api/blob/main/LICENSE).
+- [بوابة MWAPI](https://api.mwapi.dev/home) — الخدمة المستضافة التي يستخدمها التطبيق.
+- [آلية الاستخدام في Sub2API](https://github.com/Wei-Shaw/sub2api/blob/main/frontend/src/views/KeyUsageView.vue) و[توليد الصور في Sub2API](https://github.com/Wei-Shaw/sub2api/blob/main/backend/internal/service/openai_images.go) و[تنسيق الصور في Anthropic Messages](https://platform.claude.com/docs/en/build-with-claude/vision).
+- مطوّر التطبيق — [m.alloboany](https://www.linkedin.com/in/mohammed-alloboany/).
+
+يتبع التطبيق المظهر الفاتح والداكن للجهاز. لإعادة توليد الأيقونات عند تعديل الشعار، صدّر SVG إلى PNG باستخدام `rsvg-convert` بالمقاسات الموجودة في `android/app/src/main/res/mipmap-*` و`ios/Runner/Assets.xcassets/AppIcon.appiconset` و`macos/Runner/Assets.xcassets/AppIcon.appiconset` و`assets/logo.png` بدقة 512×512. يستخدم Android طبقتي الخلفية والرمز للأيقونة المتكيّفة.
+
+</div>

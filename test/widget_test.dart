@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:archive/archive.dart';
@@ -9,17 +10,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mwapi_chat/account.dart';
+import 'package:mwapi_chat/artifacts.dart';
+import 'package:mwapi_chat/voice.dart';
+import 'package:html/parser.dart' as html;
 import 'package:mwapi_chat/brand.dart';
 import 'package:mwapi_chat/chat.dart';
 import 'package:mwapi_chat/conversation.dart';
 import 'package:mwapi_chat/drawing.dart';
 import 'package:mwapi_chat/files.dart';
+import 'package:mwapi_chat/gateway.dart';
 import 'package:mwapi_chat/history.dart';
 import 'package:mwapi_chat/keys.dart';
 import 'package:mwapi_chat/main.dart';
 import 'package:mwapi_chat/markdown.dart';
 import 'package:mwapi_chat/mwapi.dart';
 import 'package:mwapi_chat/setup.dart';
+import 'package:mwapi_chat/workspace.dart';
 import 'package:sqflite/sqflite.dart';
 
 class MemoryHistory implements History {
@@ -32,10 +38,17 @@ class MemoryHistory implements History {
     Thread? current,
     String model,
     String keyId,
-    Turn turn,
-  ) async {
+    Turn turn, {
+    int? projectId,
+  }) async {
     final id = current?.id ?? items.length + 1;
-    final thread = Thread(id, current?.title ?? turn.text, model, keyId);
+    final thread = Thread(
+      id,
+      current?.title ?? turn.text,
+      model,
+      keyId,
+      current?.projectId ?? projectId,
+    );
     items[id] = thread;
     (messages[id] ??= []).add(turn);
     return thread;
@@ -46,6 +59,82 @@ class MemoryHistory implements History {
       items.values.toList().reversed.toList();
   @override
   Future<List<Turn>> turns(int id) async => [...messages[id]!];
+  final projectItems = <ChatProject>[];
+  final memoryItems = <MemoryEntry>[];
+  final shared = <int, List<ProjectFile>>{};
+  bool memoryActive = false;
+  @override
+  Future<List<ChatProject>> projects() async => [...projectItems];
+  @override
+  Future<bool> memoryEnabled() async => memoryActive;
+  @override
+  Future<void> setMemoryEnabled(bool enabled) async => memoryActive = enabled;
+  @override
+  Future<List<MemoryEntry>> memories() async => [...memoryItems];
+  @override
+  Future<MemoryEntry> remember(String text) async {
+    final entry = MemoryEntry(memoryItems.length + 1, text);
+    memoryItems.add(entry);
+    return entry;
+  }
+
+  @override
+  Future<void> editMemory(int id, String text) async {
+    final index = memoryItems.indexWhere((entry) => entry.id == id);
+    memoryItems[index] = MemoryEntry(id, text);
+  }
+
+  @override
+  Future<bool> forget(int id) async {
+    final old = memoryItems.length;
+    memoryItems.removeWhere((entry) => entry.id == id);
+    return old != memoryItems.length;
+  }
+
+  @override
+  Future<ChatProject> saveProject(
+    int? id,
+    String name,
+    String instructions,
+  ) async {
+    final result = ChatProject(
+      id ?? projectItems.length + 1,
+      name,
+      instructions,
+    );
+    projectItems.removeWhere((item) => item.id == id);
+    projectItems.add(result);
+    return result;
+  }
+
+  @override
+  Future<void> deleteProject(int id) async {
+    projectItems.removeWhere((item) => item.id == id);
+  }
+
+  @override
+  Future<void> moveThread(int id, int? projectId) async {
+    final thread = items[id]!;
+    items[id] = Thread(id, thread.title, thread.model, thread.keyId, projectId);
+  }
+
+  @override
+  Future<List<ProjectFile>> projectFiles(int project) async => [
+    ...?shared[project],
+  ];
+  @override
+  Future<void> addProjectFile(int project, Attachment file) async {
+    (shared[project] ??= []).add(
+      ProjectFile((shared[project]?.length ?? 0) + 1, file),
+    );
+  }
+
+  @override
+  Future<void> removeProjectFile(int id) async {
+    for (final files in shared.values) {
+      files.removeWhere((file) => file.id == id);
+    }
+  }
 }
 
 /// Hosts the chat screen with a keyring the way the app does: a saved
@@ -92,11 +181,13 @@ void main() {
     await tester.pumpWidget(const ChatApp());
     await tester.pumpAndSettle();
     expect(find.byType(KeyForm), findsOneWidget);
+    await tester.ensureVisible(find.text('حفظ ومتابعة'));
     await tester.tap(find.text('حفظ ومتابعة'));
     await tester.pump();
     expect(find.text('ألصق مفتاح API صالحاً.'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, ' Claude ');
     await tester.enterText(find.byType(TextField).last, '  example-key  ');
+    await tester.ensureVisible(find.text('حفظ ومتابعة'));
     await tester.tap(find.text('حفظ ومتابعة'));
     await tester.pumpAndSettle();
     final ring = await const KeyStore(FlutterSecureStorage()).load();
@@ -603,6 +694,38 @@ void main() {
     );
   });
 
+  testWidgets(
+    'gateway settings switch to the selected service with its own key',
+    (tester) async {
+      final custom = Gateway.custom(
+        'Other',
+        'https://other.example.com/api/v1',
+        GatewayProtocol.openai,
+      )!;
+      var ring = Keyring.empty.add('MW', 'example-mwapi');
+      final first = ring.active!.id;
+      ring = ring
+          .add('Other key', 'example-other', gateway: custom)
+          .select(first);
+      final calls = <String, String?>{};
+      final client = MockClient((request) async {
+        calls[request.url.host] = request.headers['Authorization'];
+        return http.Response('{"data":[{"id":"example-model"}]}', 200);
+      });
+      await tester.pumpWidget(KeyHost(ring, client, MemoryHistory()));
+      await tester.pumpAndSettle();
+      expect(calls['api.mwapi.dev'], 'Bearer example-mwapi');
+      await tester.tap(find.byType(DrawerButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إعدادات البوابات'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Other · Other key'));
+      await tester.pumpAndSettle();
+      expect(calls['other.example.com'], 'Bearer example-other');
+      expect(find.byTooltip('الرصيد والاستخدام'), findsNothing);
+    },
+  );
+
   testWidgets('add a second key, draw with it, then reopen the first chat', (
     tester,
   ) async {
@@ -654,11 +777,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('مفتاح 2'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, 'claude-key');
+    await tester.ensureVisible(find.text('حفظ ومتابعة'));
     await tester.tap(find.text('حفظ ومتابعة'));
     await tester.pumpAndSettle();
     expect(find.text('هذا المفتاح مضاف باسم «Claude».'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'صور');
     await tester.enterText(find.byType(TextField).last, 'openai-key');
+    await tester.ensureVisible(find.text('حفظ ومتابعة'));
     await tester.tap(find.text('حفظ ومتابعة'));
     await tester.pumpAndSettle();
     expect(find.byType(KeyForm), findsNothing);
@@ -969,9 +1094,10 @@ void main() {
   testWidgets('a key with a stray Arabic letter is refused', (tester) async {
     String? saved;
     await tester.pumpWidget(
-      MaterialApp(home: KeyForm((name, key) async => saved = key)),
+      MaterialApp(home: KeyForm((name, key, gateway) async => saved = key)),
     );
     await tester.enterText(find.byType(TextField).last, 'sk-test939و');
+    await tester.ensureVisible(find.text('حفظ ومتابعة'));
     await tester.tap(find.text('حفظ ومتابعة'));
     await tester.pump();
     expect(
@@ -1004,6 +1130,265 @@ void main() {
     expect(host.ring.keys.last.model, isEmpty);
     expect(find.widgetWithText(TextButton, 'main'), findsOneWidget);
   });
+
+  testWidgets(
+    'web mode toggles and the reply is displayed before SSE finishes',
+    (tester) async {
+      final chunks = StreamController<List<int>>();
+      final store = MemoryHistory();
+      final client = MockClient.streaming((request, body) async {
+        if (request.url.path == '/v1/models') {
+          return http.StreamedResponse(
+            Stream.value(utf8.encode('{"data":[{"id":"claude-test"}]}')),
+            200,
+          );
+        }
+        final json = jsonDecode(await body.bytesToString()) as Json;
+        expect(json['stream'], true);
+        expect(json.containsKey('tools'), false);
+        return http.StreamedResponse(
+          chunks.stream,
+          200,
+          headers: {'content-type': 'text/event-stream'},
+        );
+      });
+      await tester.pumpWidget(
+        KeyHost(Keyring.empty.add('Claude', 'key'), client, store),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ويب تلقائي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إيقاف الويب'));
+      await tester.pumpAndSettle();
+      expect(find.text('الويب متوقف'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'hi');
+      await tester.tap(find.byTooltip('إرسال'));
+      await tester.pump();
+      void event(Json data) =>
+          chunks.add(utf8.encode('data: ${jsonEncode(data)}\n\n'));
+      event({
+        'type': 'content_block_start',
+        'index': 0,
+        'content_block': {'type': 'text', 'text': ''},
+      });
+      event({
+        'type': 'content_block_delta',
+        'index': 0,
+        'delta': {'type': 'text_delta', 'text': 'First part'},
+      });
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('First part'), findsOneWidget);
+      expect(find.textContaining('إيقاف'), findsOneWidget);
+      expect(store.messages[1], hasLength(1));
+      event({
+        'type': 'content_block_delta',
+        'index': 0,
+        'delta': {'type': 'text_delta', 'text': ' complete'},
+      });
+      event({'type': 'content_block_stop', 'index': 0});
+      event({'type': 'message_stop'});
+      unawaited(chunks.close());
+      await tester.pumpAndSettle();
+      expect(find.text('First part complete'), findsOneWidget);
+      expect(store.messages[1]!.last.text, 'First part complete');
+    },
+  );
+
+  testWidgets('memory and project management contribute to a conversation', (
+    tester,
+  ) async {
+    final store = MemoryHistory()..memoryActive = true;
+    Json? requestBody;
+    final client = MockClient((request) async {
+      if (request.url.path == '/v1/models') {
+        return http.Response('{"data":[{"id":"claude-test"}]}', 200);
+      }
+      requestBody = jsonDecode(utf8.decode(request.bodyBytes)) as Json;
+      return http.Response('{"content":[{"type":"text","text":"done"}]}', 200);
+    });
+    await tester.pumpWidget(
+      KeyHost(Keyring.empty.add('Claude', 'key'), client, store),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DrawerButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الذاكرة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إضافة معلومة'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Prefers examples');
+    await tester.tap(find.text('حفظ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Prefers examples'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DrawerButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('مشروع جديد'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'My project');
+    await tester.enterText(find.byType(TextField).last, 'Use concise Arabic.');
+    await tester.tap(find.text('حفظ المشروع'));
+    await tester.pumpAndSettle();
+    expect(store.projectItems.single.name, 'My project');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DrawerButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('My project'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Hello');
+    await tester.tap(find.byTooltip('إرسال'));
+    await tester.pumpAndSettle();
+    expect(requestBody!['system'], contains('Use concise Arabic.'));
+    expect(requestBody!['system'], contains('Prefers examples'));
+    expect(store.items.values.single.projectId, store.projectItems.single.id);
+  });
+
+  test('artifact HTML has an isolated local preview policy', () {
+    final source =
+        '<html><head><meta http-equiv="refresh" content="0;url=https://example.com"><base href="https://example.com/"></head><body><button onclick="alert(1)">Test</button></body></html>';
+    final wrapper = html.parse(isolatedArtifactHtml(source));
+    final frame = wrapper.querySelector('iframe')!;
+    expect(frame.attributes['sandbox'], 'allow-scripts');
+    final document = html.parse(frame.attributes['srcdoc']);
+    expect(document.querySelector('base'), isNull);
+    expect(document.querySelector('meta[http-equiv=refresh]'), isNull);
+    expect(
+      document
+          .querySelector('meta[http-equiv=Content-Security-Policy]')!
+          .attributes['content'],
+      contains("connect-src 'none'"),
+    );
+    expect(document.querySelector('button')!.attributes['onclick'], 'alert(1)');
+    expect(Artifact(source, 'html').extension, 'html');
+  });
+
+  test('spoken replies preserve prose and split long utterances', () {
+    expect(
+      spokenText(
+        'Hello **world** [link](https://example.com)\n```dart\nprint(1);\n```',
+      ),
+      'Hello world link',
+    );
+    final text = List.filled(1500, 'word').join(' ');
+    final parts = speechChunks(text);
+    expect(parts.join(' '), text);
+    expect(parts.every((part) => part.length <= 3000), true);
+  });
+
+  testWidgets('dictation enters the recognized text in the composer', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const channel = MethodChannel('mwapi/voice');
+    int? id;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'listen') {
+        id = (call.arguments as Map)['id'] as int;
+        return true;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final client = MockClient(
+      (_) async => http.Response('{"data":[{"id":"claude-test"}]}', 200),
+    );
+    await tester.pumpWidget(
+      KeyHost(Keyring.empty.add('Claude', 'key'), client, MemoryHistory()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('إملاء صوتي'));
+    await tester.pumpAndSettle();
+    expect(id, isNotNull);
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall('final', {'id': id, 'text': 'مرحبا'}),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'مرحبا',
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'missing Android voice offers setup and retries after installation',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const channel = MethodChannel('mwapi/voice');
+      final calls = <String>[];
+      var installed = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        switch (call.method) {
+          case 'speak':
+            if (!installed) {
+              throw PlatformException(
+                code: 'language_missing',
+                message: 'ملفات الصوت غير مثبتة.',
+              );
+            }
+            return true;
+          case 'openTtsSettings':
+            return true;
+          case 'installTtsData':
+            installed = true;
+            return true;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final ring = Keyring.empty.add('Claude', 'key');
+      final store = MemoryHistory();
+      final thread = await store.append(
+        null,
+        'claude-test',
+        ring.active!.id,
+        const Turn('user', 'مرحبا'),
+      );
+      await store.append(
+        thread,
+        'claude-test',
+        ring.active!.id,
+        const Turn('assistant', 'أهلاً وسهلاً'),
+      );
+      final client = MockClient(
+        (_) async => http.Response('{"data":[{"id":"claude-test"}]}', 200),
+      );
+      await tester.pumpWidget(KeyHost(ring, client, store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('قراءة الرد صوتياً'));
+      await tester.pumpAndSettle();
+      final help = find.text('إعداد الصوت وتحميل اللغة');
+      expect(help, findsOneWidget);
+      await tester.tap(help);
+      await tester.pumpAndSettle();
+      expect(find.text('إعداد الصوت العربي'), findsOneWidget);
+      await tester.ensureVisible(find.text('فتح إعدادات النطق'));
+      await tester.tap(find.text('فتح إعدادات النطق'));
+      await tester.pumpAndSettle();
+      expect(calls, contains('openTtsSettings'));
+      await tester.tap(help);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('تثبيت بيانات الصوت'));
+      await tester.tap(find.text('تثبيت بيانات الصوت'));
+      await tester.pumpAndSettle();
+      expect(calls, contains('installTtsData'));
+      await tester.tap(find.byTooltip('قراءة الرد صوتياً'));
+      await tester.pumpAndSettle();
+      expect(help, findsNothing);
+      expect(calls.where((method) => method == 'speak').length, 2);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
 
   test('a broken key is named as the problem, not the service', () async {
     var sent = 0;

@@ -1,8 +1,12 @@
 import 'dart:async';
 
 import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'account.dart';
 import 'brand.dart';
@@ -10,10 +14,15 @@ import 'chat.dart';
 import 'drawing.dart';
 import 'files.dart';
 import 'history.dart';
+import 'gateway_settings.dart';
 import 'keys.dart';
 import 'markdown.dart';
 import 'mwapi.dart';
 import 'setup.dart';
+import 'web_tools.dart';
+import 'workspace.dart';
+import 'workspace_ui.dart';
+import 'voice.dart';
 
 class Conversation extends StatefulWidget {
   const Conversation({
@@ -23,6 +32,10 @@ class Conversation extends StatefulWidget {
     required this.client,
     required this.history,
     this.pickFile = pickAttachment,
+    this.braveKey,
+    this.saveBraveKey,
+    this.initialWebMode = WebMode.auto,
+    this.saveWebMode,
   });
 
   /// The saved keys. The chat uses the active one.
@@ -32,6 +45,10 @@ class Conversation extends StatefulWidget {
   final Future<void> Function(Keyring) saveKeys;
   final http.Client client;
   final Future<History> history;
+  final String? braveKey;
+  final Future<void> Function(String?)? saveBraveKey;
+  final WebMode initialWebMode;
+  final Future<void> Function(WebMode)? saveWebMode;
 
   /// Opens the system file picker. Tests replace it.
   final Future<Attachment?> Function() pickFile;
@@ -40,19 +57,57 @@ class Conversation extends StatefulWidget {
   State<Conversation> createState() => _ConversationState();
 }
 
-class _ConversationState extends State<Conversation> {
+class _ConversationState extends State<Conversation>
+    with WidgetsBindingObserver {
   final draft = TextEditingController();
   final scroller = ScrollController();
   final picker = ImagePicker();
+  VoiceService? voice;
+  VoiceService get speech =>
+      voice ??= VoiceService(onText: receiveSpeech, onError: speechError);
+  bool listening = false, speaking = false, voiceMode = false;
+  String voiceLanguage = 'ar-SY';
+  String voicePrefix = '';
+  int playbackGeneration = 0;
   List<Thread> threads = [];
+  List<ChatProject> projects = [];
+  int? projectId;
+  bool memoryEnabled = true;
+  ChatProject? get activeProject =>
+      projects.where((project) => project.id == projectId).firstOrNull;
+  List<Thread> get visibleThreads =>
+      threads.where((thread) => thread.projectId == projectId).toList();
   List<Turn> turns = [];
   List<String> models = [];
   Thread? current;
   Attachment? attachment;
   Turn? unsavedReply;
-  late Mwapi api = Mwapi(widget.client, key.secret);
+  late Mwapi api = _api();
+  Mwapi _api() => Mwapi(
+    widget.client,
+    key.secret,
+    gateway: key.gateway,
+    webTools: WebTools(braveKey: widget.braveKey),
+  );
+  late WebMode webMode = widget.initialWebMode;
+  String streamedText = '';
+  String? replyStatus;
+  Completer<void>? replyAbort;
+
+  String get webLabel => switch (webMode) {
+    WebMode.auto => 'ويب تلقائي',
+    WebMode.always => 'بحث دائم',
+    WebMode.off => 'الويب متوقف',
+  };
   late String model = key.model;
-  String? error;
+  String? _error;
+  String? voiceSetupLanguage;
+  String? get error => _error;
+  set error(String? message) {
+    _error = message;
+    voiceSetupLanguage = null;
+  }
+
   String? modelError;
   bool loading = true, working = false, storageFailed = false;
 
@@ -65,6 +120,7 @@ class _ConversationState extends State<Conversation> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     restore();
     loadModels();
   }
@@ -73,8 +129,11 @@ class _ConversationState extends State<Conversation> {
   void didUpdateWidget(Conversation old) {
     super.didUpdateWidget(old);
     final before = old.keys.active;
-    if (before?.id == key.id && before?.secret == key.secret) return;
-    api = Mwapi(widget.client, key.secret);
+    if (before?.id == key.id && before?.secret == key.secret) {
+      if (old.braveKey != widget.braveKey) api = _api();
+      return;
+    }
+    api = _api();
     models = [];
     modelError = null;
     model = key.model;
@@ -100,20 +159,264 @@ class _ConversationState extends State<Conversation> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    voice?.dispose();
+    stopReply();
     draft.dispose();
     scroller.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      endVoiceMode();
+    }
+  }
+
+  String voiceError(Object error) =>
+      error is PlatformException && error.message != null
+      ? error.message!
+      : 'خدمة الصوت غير متاحة على هذا الجهاز.';
+
+  Future<void> showVoiceSetupHelp() async {
+    final language = voiceSetupLanguage;
+    if (language == null) return;
+    final arabic = language.startsWith('ar');
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        title: Text(arabic ? 'إعداد الصوت العربي' : 'إعداد قراءة النصوص'),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 10,
+          children: [
+            const Text(
+              'افتح إعدادات تحويل النص إلى كلام واختر محركاً يدعم اللغة، مثل محرك Google.',
+            ),
+            Text(
+              'من إعدادات المحرك اختر «تثبيت بيانات الصوت» ونزّل ${arabic ? 'اللغة العربية' : 'اللغة الإنجليزية'}.',
+            ),
+            const Text(
+              'على أجهزة Samsung: الإعدادات ← الإدارة العامة ← تحويل النص إلى كلام.',
+            ),
+            const Text(
+              'بعد تثبيت الصوت، ارجع إلى المحادثة واضغط زر قراءة الرد مجدداً.',
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(dialog, 'settings'),
+              icon: const Icon(Icons.settings_outlined),
+              label: const Text('فتح إعدادات النطق'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.pop(dialog, 'install'),
+              icon: const Icon(Icons.download_outlined),
+              label: const Text('تثبيت بيانات الصوت'),
+            ),
+            TextButton.icon(
+              onPressed: () => Navigator.pop(dialog, 'google'),
+              icon: const Icon(Icons.shop_outlined),
+              label: const Text('تثبيت أو تحديث محرك Google'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || action == null) return;
+    var opened = false;
+    try {
+      opened = switch (action) {
+        'settings' => await VoiceService.openTtsSettings(),
+        'install' => await VoiceService.installTtsData(),
+        'google' => await launchUrl(
+          Uri.https('play.google.com', '/store/apps/details', {
+            'id': 'com.google.android.tts',
+          }),
+          mode: LaunchMode.externalApplication,
+        ),
+        _ => false,
+      };
+    } catch (_) {
+      // The instructions remain available if the device cannot open the link.
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تعذّر فتح الصفحة. ابحث في إعدادات الجهاز عن «تحويل النص إلى كلام»، أو عن Speech Recognition & Synthesis في Google Play.',
+          ),
+        ),
+      );
+    }
+  }
+
+  void receiveSpeech(String text, bool complete) {
+    if (!mounted || !listening) return;
+    if (text.isNotEmpty) {
+      final value = [
+        voicePrefix,
+        text,
+      ].where((part) => part.isNotEmpty).join(' ');
+      draft.value = TextEditingValue(
+        text: value,
+        selection: TextSelection.collapsed(offset: value.length),
+      );
+    }
+    if (complete) {
+      setState(() => listening = false);
+      if (voiceMode && text.trim().isNotEmpty && !locked && !awaitingReply) {
+        unawaited(send());
+      }
+    }
+  }
+
+  void speechError(String message) {
+    if (!mounted) return;
+    setState(() {
+      listening = false;
+      error = message;
+    });
+  }
+
+  Future<void> dictate() async {
+    if (listening) {
+      try {
+        await speech.stopListening();
+      } catch (e) {
+        speechError(voiceError(e));
+      }
+      return;
+    }
+    if (locked || speaking || awaitingReply) return;
+    voicePrefix = draft.text.trim();
+    setState(() {
+      listening = true;
+      error = null;
+    });
+    try {
+      if (!await speech.listen(voiceLanguage) && mounted) {
+        setState(() => listening = false);
+      }
+    } catch (e) {
+      speechError(voiceError(e));
+    }
+  }
+
+  void endVoiceMode() {
+    if (!mounted || (!voiceMode && !listening && !speaking)) return;
+    playbackGeneration++;
+    setState(() {
+      voiceMode = false;
+      listening = false;
+      speaking = false;
+    });
+    if (voice case final service?) {
+      unawaited(service.cancelListening());
+      unawaited(service.stopSpeaking());
+    }
+  }
+
+  Future<void> toggleVoiceMode() async {
+    if (voiceMode) {
+      endVoiceMode();
+      return;
+    }
+    if (locked || awaitingReply || imaging) return;
+    if (speaking) {
+      playbackGeneration++;
+      await speech.stopSpeaking();
+      if (!mounted) return;
+    }
+    setState(() {
+      voiceMode = true;
+      speaking = false;
+    });
+    if (!listening) await dictate();
+  }
+
+  Future<void> playVoice(String text, {bool resume = false}) async {
+    final generation = ++playbackGeneration;
+    if (speaking) {
+      await speech.stopSpeaking();
+      if (mounted && generation == playbackGeneration) {
+        setState(() => speaking = false);
+      }
+      return;
+    }
+    if (listening) {
+      await speech.cancelListening();
+      if (!mounted) return;
+    }
+    setState(() {
+      speaking = true;
+      listening = false;
+      error = null;
+    });
+    bool finished = false;
+    final prose = spokenText(text);
+    final message = prose.isEmpty && resume ? 'تم إعداد المحتوى.' : text;
+    final language =
+        RegExp(r'[\u0600-\u06ff]').hasMatch(prose.isEmpty ? message : prose)
+        ? 'ar'
+        : 'en-US';
+    try {
+      finished = await speech.speak(message, language);
+    } catch (e) {
+      if (mounted && generation == playbackGeneration) {
+        setState(() {
+          error = voiceError(e);
+          if (defaultTargetPlatform == TargetPlatform.android &&
+              e is PlatformException &&
+              const {
+                'language',
+                'language_missing',
+                'language_unsupported',
+                'tts_unavailable',
+              }.contains(e.code)) {
+            voiceMode = false;
+            voiceSetupLanguage = language;
+          }
+        });
+      }
+    } finally {
+      if (mounted && generation == playbackGeneration) {
+        setState(() => speaking = false);
+      }
+    }
+    if (finished &&
+        generation == playbackGeneration &&
+        resume &&
+        mounted &&
+        voiceMode &&
+        !locked &&
+        !awaitingReply) {
+      await dictate();
+    }
   }
 
   Future<void> restore() async {
     try {
       final store = await widget.history;
       final items = await store.threads();
+      final savedProjects = await store.projects();
+      final savedMemoryEnabled = await store.memoryEnabled();
       final thread = items.firstOrNull;
       final messages = thread == null ? <Turn>[] : await store.turns(thread.id);
       if (!mounted) return;
       setState(() {
         threads = items;
+        projects = savedProjects;
+        memoryEnabled = savedMemoryEnabled;
+        projectId = thread?.projectId;
         current = thread;
         turns = messages;
         if (thread != null) model = thread.model;
@@ -173,6 +476,7 @@ class _ConversationState extends State<Conversation> {
           _Models(current: model, models: models, refresh: loadModels),
     );
     if (mounted && selected != null) {
+      if (isImageModel(selected)) endVoiceMode();
       setState(() => model = selected);
       quietly(ring.setModel(key.id, selected));
     }
@@ -193,12 +497,12 @@ class _ConversationState extends State<Conversation> {
     context,
     MaterialPageRoute<void>(
       builder: (_) => KeyForm(
-        (name, secret) async {
+        (name, secret, gateway) async {
           // Read the keyring now: it may have changed since the form opened.
-          if (ring.bySecret(secret) case final same?) {
+          if (ring.bySecret(secret, gateway: gateway) case final same?) {
             throw ChatError('هذا المفتاح مضاف باسم «${same.name}».');
           }
-          await widget.saveKeys(ring.add(name, secret));
+          await widget.saveKeys(ring.add(name, secret, gateway: gateway));
         },
         adding: true,
         suggestedName: ring.nextName,
@@ -206,9 +510,32 @@ class _ConversationState extends State<Conversation> {
     ),
   );
 
+  Future<void> openGatewaySettings() async {
+    if (locked || unsavedReply != null) return;
+    final choice = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => GatewaySettingsPage(ring: ring)),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == GatewaySettingsPage.add) {
+      await addKey();
+    } else if (ring.byId(choice) != null) {
+      try {
+        await widget.saveKeys(ring.select(choice));
+      } catch (_) {
+        if (mounted) setState(() => error = 'تعذّر حفظ إعدادات البوابة.');
+      }
+    }
+  }
+
   Future<void> openThread(Thread? thread) async {
     Navigator.pop(context);
+    await activateThread(thread);
+  }
+
+  Future<void> activateThread(Thread? thread) async {
     if (locked || unsavedReply != null) return;
+    endVoiceMode();
     setState(() => loading = true);
     try {
       final items = thread == null
@@ -217,6 +544,7 @@ class _ConversationState extends State<Conversation> {
       if (!mounted) return;
       setState(() {
         current = thread;
+        if (thread != null) projectId = thread.projectId;
         turns = items;
         if (thread != null) model = thread.model;
         attachment = null;
@@ -305,6 +633,7 @@ class _ConversationState extends State<Conversation> {
       model,
       key.id,
       turn,
+      projectId: projectId,
     );
     if (!mounted) return;
     setState(() {
@@ -315,7 +644,228 @@ class _ConversationState extends State<Conversation> {
     scrollDown();
   }
 
-  Future<void> send() async {
+  Future<void> chooseProject(int? id) async {
+    Navigator.pop(context);
+    if (locked || unsavedReply != null) return;
+    setState(() => projectId = id);
+    await activateThread(
+      threads.where((thread) => thread.projectId == id).firstOrNull,
+    );
+  }
+
+  Future<void> refreshWorkspace() async {
+    final store = await widget.history;
+    final updatedProjects = await store.projects();
+    final updatedThreads = await store.threads();
+    final updatedMemory = await store.memoryEnabled();
+    if (!mounted) return;
+    setState(() {
+      projects = updatedProjects;
+      threads = updatedThreads;
+      memoryEnabled = updatedMemory;
+      current = updatedThreads
+          .where((thread) => thread.id == current?.id)
+          .firstOrNull;
+      if (!projects.any((project) => project.id == projectId)) projectId = null;
+    });
+  }
+
+  Future<void> memorySettings() async {
+    final store = await widget.history;
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => MemoryPage(store)),
+    );
+    await refreshWorkspace();
+  }
+
+  Future<void> editProject(ChatProject? project) async {
+    final store = await widget.history;
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ProjectPage(
+          store: store,
+          project: project,
+          pickFile: widget.pickFile,
+        ),
+      ),
+    );
+    await refreshWorkspace();
+  }
+
+  Future<void> moveConversation() async {
+    final thread = current;
+    if (thread == null) return;
+    final destination = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.chat_bubble_outline),
+              title: const Text('المحادثات العامة'),
+              onTap: () => Navigator.pop(context, -1),
+            ),
+            for (final project in projects)
+              ListTile(
+                leading: const Icon(Icons.folder_outlined),
+                title: Text(project.name),
+                onTap: () => Navigator.pop(context, project.id),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (destination == null || !mounted) return;
+    final id = destination == -1 ? null : destination;
+    try {
+      await (await widget.history).moveThread(thread.id, id);
+      if (mounted) setState(() => projectId = id);
+      await refreshWorkspace();
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذّر نقل المحادثة.');
+    }
+  }
+
+  Future<ChatContext> replyContext() async {
+    final store = await widget.history;
+    final active = activeProject;
+    final enabled = await store.memoryEnabled();
+    return ChatContext(
+      project: active,
+      files: active == null
+          ? const []
+          : (await store.projectFiles(active.id))
+                .map((file) => file.attachment)
+                .toList(),
+      memories: enabled ? await store.memories() : const [],
+      remember: enabled ? store.remember : null,
+      forget: enabled ? store.forget : null,
+      artifacts: true,
+    );
+  }
+
+  Future<void> webSettings() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (mode, title, subtitle) in [
+              (
+                WebMode.auto,
+                'بحث تلقائي',
+                'يبحث عندما يحتاج معلومات حديثة. قد يرسل كلمات البحث إلى محرك البحث.',
+              ),
+              (
+                WebMode.always,
+                'بحث دائماً',
+                'اطلب البحث لكل رسالة، وقد تُرسل كلمات السؤال إلى محرك البحث.',
+              ),
+              (
+                WebMode.off,
+                'إيقاف الويب',
+                'الإجابة دون استخدام أدوات البحث والتصفح.',
+              ),
+            ])
+              ListTile(
+                leading: Icon(
+                  webMode == mode
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                ),
+                title: Text(title),
+                subtitle: Text(subtitle),
+                onTap: () => Navigator.pop(context, mode.name),
+              ),
+            if (widget.saveBraveKey != null)
+              ListTile(
+                leading: const Icon(Icons.manage_search),
+                title: const Text('محرك البحث'),
+                subtitle: Text(
+                  (widget.braveKey ?? '').isEmpty
+                      ? 'تلقائي · DuckDuckGo وBing'
+                      : 'Brave Search API',
+                ),
+                onTap: () => Navigator.pop(context, 'provider'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'provider') {
+      await configureSearch();
+    } else {
+      final mode = WebMode.values.byName(choice);
+      try {
+        await widget.saveWebMode?.call(mode);
+        if (mounted) setState(() => webMode = mode);
+      } catch (_) {
+        if (mounted) setState(() => error = 'تعذّر حفظ إعداد البحث.');
+      }
+    }
+  }
+
+  Future<void> configureSearch() async {
+    final value = await showDialog<String>(
+      context: context,
+      builder: (_) => _SearchKeyDialog(widget.braveKey ?? ''),
+    );
+    if (!mounted || value == null) return;
+    if (value.isNotEmpty && !isValidKey(value)) {
+      setState(() => error = 'مفتاح البحث يحتوي على أحرف غير صالحة.');
+      return;
+    }
+    try {
+      await widget.saveBraveKey?.call(value.isEmpty ? null : value);
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذّر حفظ مفتاح البحث.');
+    }
+  }
+
+  void stopReply() {
+    final abort = replyAbort;
+    if (abort != null && !abort.isCompleted) abort.complete();
+  }
+
+  Future<bool> confirmGatewayChange() async {
+    final thread = current;
+    if (thread == null || turns.isEmpty) return true;
+    final previous = thread.keyId == null
+        ? ring.keys.first
+        : ring.byId(thread.keyId);
+    if (previous?.gateway.baseUrl == key.gateway.baseUrl) return true;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('متابعة المحادثة مع بوابة أخرى؟'),
+            content: Text(
+              'سيُرسل سياق المحادثة الحالي إلى ${key.gateway.name} (${key.gateway.baseUrl}).',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('متابعة'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<void> send({bool streaming = true}) async {
     if (locked || storageFailed) return;
     if (!awaitingReply && draft.text.trim().isEmpty && attachment == null) {
       return;
@@ -328,11 +878,27 @@ class _ConversationState extends State<Conversation> {
       setState(() => error = 'نماذج الصور تأخذ وصفاً نصياً فقط. أزل المرفق.');
       return;
     }
+    if (unsavedReply == null && !await confirmGatewayChange()) return;
+    if (!mounted || locked) return;
+    Turn? completedReply;
     setState(() {
       working = true;
       error = null;
+      streamedText = '';
+      replyStatus = null;
     });
     try {
+      if (speaking) {
+        playbackGeneration++;
+        await speech.stopSpeaking();
+        if (!mounted) return;
+        setState(() => speaking = false);
+      }
+      if (listening) {
+        await speech.cancelListening();
+        if (!mounted) return;
+        setState(() => listening = false);
+      }
       if (!awaitingReply) {
         await append(Turn('user', draft.text.trim(), attachment: attachment));
         if (!mounted) return;
@@ -341,15 +907,66 @@ class _ConversationState extends State<Conversation> {
           attachment = null;
         });
       }
-      final reply =
-          unsavedReply ??
-          (imaging
-              ? await api.image(model, turns.last.text)
-              : await api.reply(model, turns));
+      final Turn reply;
+      if (unsavedReply != null) {
+        reply = unsavedReply!;
+      } else if (imaging) {
+        reply = await api.image(model, turns.last.text);
+      } else {
+        final abort = Completer<void>();
+        setState(() => replyAbort = abort);
+        reply = await api.reply(
+          model,
+          turns,
+          webMode: webMode,
+          context: await replyContext(),
+          streaming: streaming,
+          abort: abort.future,
+          onText: (text) {
+            if (mounted && !abort.isCompleted) {
+              setState(() => streamedText = text);
+              scrollDown();
+            }
+          },
+          onStatus: (status) {
+            if (mounted && !abort.isCompleted) {
+              setState(() => replyStatus = status);
+            }
+          },
+        );
+      }
       if (!mounted) return;
+      setState(() {
+        streamedText = '';
+        replyAbort = null;
+      });
       unsavedReply = reply;
       await append(reply);
       unsavedReply = null;
+      completedReply = reply;
+    } on http.RequestAbortedException {
+      if (mounted) {
+        final partial = streamedText;
+        setState(() {
+          streamedText = '';
+          replyAbort = null;
+        });
+        if (partial.trim().isEmpty) {
+          setState(() => error = 'تم إيقاف الرد. يمكنك إعادة طلبه.');
+        } else {
+          unsavedReply = Turn(
+            'assistant',
+            partial,
+            notice: 'تم إيقاف الرد قبل اكتماله.',
+          );
+          try {
+            await append(unsavedReply!);
+            unsavedReply = null;
+          } catch (_) {
+            if (mounted) setState(() => error = 'تعذّر حفظ الرد الجزئي.');
+          }
+        }
+      }
     } catch (e) {
       if (mounted) {
         setState(
@@ -359,7 +976,20 @@ class _ConversationState extends State<Conversation> {
         );
       }
     } finally {
-      if (mounted) setState(() => working = false);
+      if (mounted) {
+        setState(() {
+          working = false;
+          streamedText = '';
+          replyStatus = null;
+          replyAbort = null;
+        });
+      }
+    }
+    if (mounted &&
+        voiceMode &&
+        completedReply != null &&
+        completedReply.text.isNotEmpty) {
+      unawaited(playVoice(completedReply.text, resume: true));
     }
   }
 
@@ -369,23 +999,41 @@ class _ConversationState extends State<Conversation> {
     final colors = theme.colorScheme;
     final busy = locked || unsavedReply != null;
     return Scaffold(
+      onDrawerChanged: (open) {
+        if (open) endVoiceMode();
+      },
       appBar: AppBar(
         titleSpacing: 4,
         shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
         title: Text(
-          current?.title ?? 'محادثة جديدة',
+          current?.title ?? activeProject?.name ?? 'محادثة جديدة',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
-          IconButton(
-            tooltip: 'الرصيد والاستخدام',
-            icon: const Icon(Icons.account_balance_wallet_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => UsagePage(api, name: key.name)),
+          if (current != null && projects.isNotEmpty)
+            IconButton(
+              tooltip: 'نقل المحادثة إلى مشروع',
+              icon: const Icon(Icons.drive_file_move_outline),
+              onPressed: busy ? null : moveConversation,
             ),
-          ),
+          if (activeProject != null)
+            IconButton(
+              tooltip: 'إعدادات المشروع',
+              icon: const Icon(Icons.folder_open_outlined),
+              onPressed: busy ? null : () => editProject(activeProject),
+            ),
+          if (key.gateway.supportsUsage)
+            IconButton(
+              tooltip: 'الرصيد والاستخدام',
+              icon: const Icon(Icons.account_balance_wallet_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => UsagePage(api, name: key.name),
+                ),
+              ),
+            ),
           const SizedBox(width: 4),
         ],
         bottom: PreferredSize(
@@ -411,6 +1059,13 @@ class _ConversationState extends State<Conversation> {
                     label: model.isEmpty ? 'اختيار النموذج' : model,
                     onPressed: busy ? null : selectModel,
                   ),
+                  if (!imaging)
+                    _Pill(
+                      icon: Icons.language_rounded,
+                      label: webLabel,
+                      accent: webMode != WebMode.off,
+                      onPressed: busy ? null : webSettings,
+                    ),
                 ],
               ),
             ),
@@ -465,33 +1120,87 @@ class _ConversationState extends State<Conversation> {
               ),
             ),
             Expanded(
-              child: threads.isEmpty
-                  ? Center(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                children: [
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.chat_bubble_outline_rounded),
+                    title: const Text('المحادثات العامة'),
+                    selected: projectId == null,
+                    onTap: busy ? null : () => chooseProject(null),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            'المشاريع',
+                            style: theme.textTheme.labelLarge,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'مشروع جديد',
+                        icon: const Icon(Icons.create_new_folder_outlined),
+                        onPressed: busy
+                            ? null
+                            : () {
+                                Navigator.pop(context);
+                                editProject(null);
+                              },
+                      ),
+                    ],
+                  ),
+                  for (final project in projects)
+                    ListTile(
+                      dense: true,
+                      selected: projectId == project.id,
+                      leading: const Icon(Icons.folder_outlined),
+                      title: Text(
+                        project.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: busy ? null : () => chooseProject(project.id),
+                      trailing: IconButton(
+                        tooltip: 'إعدادات ${project.name}',
+                        icon: const Icon(Icons.more_horiz),
+                        onPressed: busy
+                            ? null
+                            : () {
+                                Navigator.pop(context);
+                                editProject(project);
+                              },
+                      ),
+                    ),
+                  const Divider(),
+                  if (visibleThreads.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
                       child: Text(
                         'لا توجد محادثات محفوظة بعد.',
                         style: TextStyle(color: colors.onSurfaceVariant),
                       ),
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      children: [
-                        for (final thread in threads)
-                          ListTile(
-                            dense: true,
-                            selected: current?.id == thread.id,
-                            leading: const Icon(
-                              Icons.chat_bubble_outline_rounded,
-                              size: 19,
-                            ),
-                            title: Text(
-                              thread.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onTap: busy ? null : () => openThread(thread),
-                          ),
-                      ],
                     ),
+                  for (final thread in visibleThreads)
+                    ListTile(
+                      dense: true,
+                      selected: current?.id == thread.id,
+                      leading: const Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        size: 19,
+                      ),
+                      title: Text(
+                        thread.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: busy ? null : () => openThread(thread),
+                    ),
+                ],
+              ),
             ),
             const Divider(height: 1),
             SafeArea(
@@ -502,6 +1211,18 @@ class _ConversationState extends State<Conversation> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.psychology_outlined),
+                      title: const Text('الذاكرة'),
+                      subtitle: Text(memoryEnabled ? 'مفعّلة' : 'متوقفة'),
+                      onTap: busy
+                          ? null
+                          : () {
+                              Navigator.pop(context);
+                              memorySettings();
+                            },
+                    ),
+                    ListTile(
                       leading: const Icon(Icons.key_rounded),
                       title: const Text('المفاتيح'),
                       subtitle: Text(key.name),
@@ -511,6 +1232,18 @@ class _ConversationState extends State<Conversation> {
                           : () {
                               Navigator.pop(context);
                               openKeys();
+                            },
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.settings_outlined),
+                      title: const Text('إعدادات البوابات'),
+                      subtitle: Text('الخدمة: ${key.gateway.name}'),
+                      onTap: busy
+                          ? null
+                          : () {
+                              Navigator.pop(context);
+                              openGatewaySettings();
                             },
                     ),
                     const Center(child: Credit()),
@@ -543,10 +1276,72 @@ class _ConversationState extends State<Conversation> {
                       : ListView.builder(
                           controller: scroller,
                           padding: const EdgeInsets.fromLTRB(14, 16, 14, 8),
-                          itemCount: turns.length,
-                          itemBuilder: (_, i) => _Bubble(turns[i]),
+                          itemCount:
+                              turns.length + (streamedText.isEmpty ? 0 : 1),
+                          itemBuilder: (_, i) => i < turns.length
+                              ? _Bubble(
+                                  turns[i],
+                                  onSpeak: busy
+                                      ? null
+                                      : () => playVoice(turns[i].text),
+                                )
+                              : _Bubble(
+                                  Turn('assistant', streamedText),
+                                  streaming: true,
+                                ),
                         ),
                 ),
+                if (voiceMode || listening || speaking)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          listening
+                              ? Icons.mic
+                              : speaking
+                              ? Icons.volume_up
+                              : Icons.headset_mic,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            listening
+                                ? 'جارٍ الاستماع…'
+                                : speaking
+                                ? 'جارٍ قراءة الإجابة…'
+                                : 'المحادثة الصوتية مفعّلة',
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: 'لغة التحدث',
+                          initialValue: voiceLanguage,
+                          onSelected: (language) =>
+                              setState(() => voiceLanguage = language),
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'ar-SY',
+                              child: Text('العربية'),
+                            ),
+                            PopupMenuItem(
+                              value: 'en-US',
+                              child: Text('English'),
+                            ),
+                          ],
+                          child: Text(voiceLanguage == 'ar-SY' ? 'عربي' : 'EN'),
+                        ),
+                        IconButton(
+                          tooltip: 'إيقاف الصوت',
+                          icon: const Icon(Icons.stop_circle_outlined),
+                          onPressed: endVoiceMode,
+                        ),
+                      ],
+                    ),
+                  ),
                 if (working)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -563,19 +1358,35 @@ class _ConversationState extends State<Conversation> {
                       color: colors.errorContainer,
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: Row(
-                      spacing: 10,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Icon(
-                          Icons.error_outline_rounded,
-                          color: colors.onErrorContainer,
+                        Row(
+                          spacing: 10,
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              color: colors.onErrorContainer,
+                            ),
+                            Expanded(
+                              child: Text(
+                                error!,
+                                style: TextStyle(
+                                  color: colors.onErrorContainer,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        Expanded(
-                          child: Text(
-                            error!,
-                            style: TextStyle(color: colors.onErrorContainer),
+                        if (voiceSetupLanguage != null)
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: colors.onErrorContainer,
+                            ),
+                            onPressed: showVoiceSetupHelp,
+                            icon: const Icon(Icons.settings_outlined),
+                            label: const Text('إعداد الصوت وتحميل اللغة'),
                           ),
-                        ),
                       ],
                     ),
                   ),
@@ -583,16 +1394,35 @@ class _ConversationState extends State<Conversation> {
                   Padding(
                     padding: const EdgeInsets.all(10),
                     child: FilledButton.tonalIcon(
-                      onPressed: locked ? null : send,
-                      icon: const Icon(Icons.refresh_rounded),
+                      onPressed: replyAbort != null
+                          ? stopReply
+                          : (locked ? null : send),
+                      icon: Icon(
+                        replyAbort != null
+                            ? Icons.stop_circle_outlined
+                            : Icons.refresh_rounded,
+                      ),
                       label: Text(
                         working
-                            ? (imaging ? 'جارٍ توليد الصورة…' : 'بانتظار الرد…')
+                            ? (imaging
+                                  ? 'جارٍ توليد الصورة…'
+                                  : '${replyStatus ?? 'بانتظار الرد…'}${replyAbort != null ? ' · إيقاف' : ''}')
                             : unsavedReply != null
                             ? 'إعادة حفظ الرد'
                             : 'إعادة طلب الرد',
                       ),
                     ),
+                  ),
+                if (awaitingReply &&
+                    error != null &&
+                    !locked &&
+                    !imaging &&
+                    !storageFailed &&
+                    unsavedReply == null)
+                  TextButton.icon(
+                    onPressed: () => send(streaming: false),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('إعادة طلب الرد بدون بث'),
                   ),
                 if (!awaitingReply && !storageFailed)
                   Padding(
@@ -662,6 +1492,18 @@ class _ConversationState extends State<Conversation> {
                                 onPressed: locked || imaging ? null : attach,
                                 icon: const Icon(Icons.attach_file_rounded),
                               ),
+                              IconButton(
+                                tooltip: listening
+                                    ? 'إنهاء الإملاء'
+                                    : 'إملاء صوتي',
+                                onPressed: locked || speaking ? null : dictate,
+                                icon: Icon(
+                                  listening
+                                      ? Icons.mic
+                                      : Icons.mic_none_rounded,
+                                  color: listening ? colors.primary : null,
+                                ),
+                              ),
                               Expanded(
                                 child: TextField(
                                   controller: draft,
@@ -685,7 +1527,22 @@ class _ConversationState extends State<Conversation> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 6),
+                              if (!imaging)
+                                IconButton(
+                                  tooltip: voiceMode
+                                      ? 'إيقاف المحادثة الصوتية'
+                                      : 'بدء المحادثة الصوتية',
+                                  onPressed: locked && !voiceMode
+                                      ? null
+                                      : toggleVoiceMode,
+                                  icon: Icon(
+                                    voiceMode
+                                        ? Icons.headset_mic
+                                        : Icons.headset_mic_outlined,
+                                    color: voiceMode ? colors.primary : null,
+                                  ),
+                                ),
+                              const SizedBox(width: 2),
                               _Send(onPressed: locked ? null : send),
                             ],
                           ),
@@ -808,8 +1665,10 @@ class _Welcome extends StatelessWidget {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble(this.turn);
+  const _Bubble(this.turn, {this.streaming = false, this.onSpeak});
   final Turn turn;
+  final bool streaming;
+  final VoidCallback? onSpeak;
   @override
   Widget build(BuildContext context) {
     final user = turn.role == 'user';
@@ -904,8 +1763,58 @@ class _Bubble extends StatelessWidget {
                       turn.text,
                       style: const TextStyle(color: Colors.white, height: 1.45),
                     )
-                  : MarkdownView(turn.text),
-            if (!user || turn.input != null || turn.output != null)
+                  : MarkdownView(turn.text, artifacts: !streaming),
+            if (turn.notice case final notice?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  notice,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            if (turn.sources.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text('المصادر ونتائج البحث', style: theme.textTheme.labelLarge),
+              for (final source in turn.sources)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    alignment: AlignmentDirectional.centerStart,
+                  ),
+                  onPressed: () async {
+                    final uri = Uri.tryParse(source.url);
+                    if (uri != null && WebTools.isPublicUrl(uri)) {
+                      try {
+                        if (await launchUrl(
+                          uri,
+                          mode: LaunchMode.externalApplication,
+                        )) {
+                          return;
+                        }
+                      } catch (_) {
+                        /* Show feedback below. */
+                      }
+                    }
+                    if (context.mounted) {
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        const SnackBar(content: Text('تعذّر فتح المصدر.')),
+                      );
+                    }
+                  },
+                  icon: Icon(
+                    source.read ? Icons.article_outlined : Icons.link,
+                    size: 16,
+                  ),
+                  label: Text(
+                    source.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            if (!streaming &&
+                (!user || turn.input != null || turn.output != null))
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Row(
@@ -920,8 +1829,15 @@ class _Bubble extends StatelessWidget {
                             )
                           : const SizedBox.shrink(),
                     ),
-                    if (!user && turn.text.isNotEmpty)
+                    if (!user && turn.text.isNotEmpty) ...[
+                      if (onSpeak != null)
+                        IconButton(
+                          tooltip: 'قراءة الرد صوتياً',
+                          icon: const Icon(Icons.volume_up_outlined, size: 20),
+                          onPressed: onSpeak,
+                        ),
                       CopyButton(turn.text, tooltip: 'نسخ الرد'),
+                    ],
                   ],
                 ),
               ),
@@ -1072,7 +1988,7 @@ class _KeysState extends State<_Keys> {
       builder: (context) => AlertDialog(
         title: Text('حذف «${key.name}»؟'),
         content: const Text(
-          'يُحذف المفتاح من هذا الجهاز فقط، ويبقى صالحاً في حسابك على MWAPI.',
+          'يُحذف المفتاح من هذا الجهاز فقط، ويبقى صالحاً في حسابك لدى الخدمة.',
         ),
         actions: [
           TextButton(
@@ -1123,6 +2039,7 @@ class _KeysState extends State<_Keys> {
                           ? Text(
                               [
                                 key.hint,
+                                key.gateway.name,
                                 if (key.model.isNotEmpty) key.model,
                               ].join('  ·  '),
                               textDirection: TextDirection.ltr,
@@ -1174,6 +2091,53 @@ class _KeysState extends State<_Keys> {
       ),
     );
   }
+}
+
+class _SearchKeyDialog extends StatefulWidget {
+  const _SearchKeyDialog(this.keyValue);
+  final String keyValue;
+
+  @override
+  State<_SearchKeyDialog> createState() => _SearchKeyDialogState();
+}
+
+class _SearchKeyDialogState extends State<_SearchKeyDialog> {
+  late final input = TextEditingController(text: widget.keyValue);
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('مفتاح Brave Search'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'اختياري. اترك الحقل فارغاً لاستخدام محركات البحث التلقائية.',
+        ),
+        TextField(
+          controller: input,
+          obscureText: true,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(labelText: 'Brave API Key'),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('إلغاء'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, input.text.trim()),
+        child: const Text('حفظ'),
+      ),
+    ],
+  );
 }
 
 /// Asks for a key's new name. It owns its text field's controller, which

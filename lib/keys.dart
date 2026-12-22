@@ -3,24 +3,43 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'chat.dart';
+import 'gateway.dart';
 
-/// A named MWAPI key and the model last used with it.
+/// A named gateway key and the model last used with it.
 class ApiKey {
-  const ApiKey(this.id, this.name, this.secret, {this.model = ''});
+  const ApiKey(
+    this.id,
+    this.name,
+    this.secret, {
+    this.model = '',
+    this.gateway = Gateway.mwapi,
+  });
   final String id;
   final String name;
   final String secret;
   final String model;
+  final Gateway gateway;
 
   /// The last characters of the key, enough to tell keys apart.
   String get hint => secret.length <= 4
       ? '••••'
       : '••••${secret.substring(secret.length - 4)}';
 
-  ApiKey copyWith({String? name, String? model}) =>
-      ApiKey(id, name ?? this.name, secret, model: model ?? this.model);
+  ApiKey copyWith({String? name, String? model}) => ApiKey(
+    id,
+    name ?? this.name,
+    secret,
+    model: model ?? this.model,
+    gateway: gateway,
+  );
 
-  Json toJson() => {'id': id, 'name': name, 'key': secret, 'model': model};
+  Json toJson() => {
+    'id': id,
+    'name': name,
+    'key': secret,
+    'model': model,
+    'gateway': gateway.toJson(),
+  };
 
   static ApiKey? fromJson(Object? json) {
     if (json is! Map) return null;
@@ -28,7 +47,19 @@ class ApiKey {
     if (id is! String || name is! String || secret is! String) return null;
     if (secret.isEmpty) return null;
     final model = json['model'];
-    return ApiKey(id, name, secret, model: model is String ? model : '');
+    // Old keyrings were exclusively MWAPI. Never send a key with an invalid
+    // stored gateway to a different service.
+    final gateway = json.containsKey('gateway')
+        ? Gateway.fromJson(json['gateway'])
+        : Gateway.mwapi;
+    if (gateway == null) return null;
+    return ApiKey(
+      id,
+      name,
+      secret,
+      model: model is String ? model : '',
+      gateway: gateway,
+    );
   }
 }
 
@@ -45,9 +76,18 @@ class Keyring {
 
   ApiKey? byId(String? id) => keys.where((k) => k.id == id).firstOrNull;
 
-  /// The key with this secret, if it was added before.
-  ApiKey? bySecret(String secret) =>
-      keys.where((k) => k.secret == secret).firstOrNull;
+  /// Detect duplicate credentials, and prevent reusing a saved secret on a
+  /// different origin. Alternative API paths/protocols on one origin are allowed.
+  ApiKey? bySecret(String secret, {Gateway? gateway}) => keys
+      .where(
+        (k) =>
+            k.secret == secret &&
+            (gateway == null ||
+                !k.gateway.owns(Uri.parse(gateway.baseUrl)) ||
+                (k.gateway.baseUrl == gateway.baseUrl &&
+                    k.gateway.protocol == gateway.protocol)),
+      )
+      .firstOrNull;
 
   /// The default name for the next key: «مفتاح 1», «مفتاح 2»…
   String get nextName {
@@ -58,10 +98,10 @@ class Keyring {
   }
 
   /// Adds [secret] and makes it the active key.
-  Keyring add(String name, String secret) {
+  Keyring add(String name, String secret, {Gateway gateway = Gateway.mwapi}) {
     final id = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
     final label = name.trim().isEmpty ? nextName : name.trim();
-    return Keyring([...keys, ApiKey(id, label, secret)], id);
+    return Keyring([...keys, ApiKey(id, label, secret, gateway: gateway)], id);
   }
 
   Keyring select(String id) => byId(id) == null ? this : Keyring(keys, id);
