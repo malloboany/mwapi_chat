@@ -78,6 +78,24 @@ class WebSource {
   );
 }
 
+/// A local source used to ground a reply. Its excerpt is retained with the chat.
+class FileReference {
+  const FileReference(this.id, this.name, this.location, this.text);
+  final String id;
+  final String name;
+  final String location;
+  final String text;
+
+  Json toJson() => {'id': id, 'file': name, 'location': location, 'text': text};
+
+  factory FileReference.fromJson(Json json) => FileReference(
+    json['id'] as String,
+    json['file'] as String,
+    json['location'] as String,
+    json['text'] as String,
+  );
+}
+
 class Turn {
   const Turn(
     this.role,
@@ -86,6 +104,7 @@ class Turn {
     this.input,
     this.output,
     this.sources = const [],
+    this.fileReferences = const [],
     this.notice,
   });
   final String role;
@@ -96,6 +115,7 @@ class Turn {
   final int? input;
   final int? output;
   final List<WebSource> sources;
+  final List<FileReference> fileReferences;
   final String? notice;
 
   /// What the APIs receive: only the user's attachments. A generated
@@ -178,6 +198,11 @@ class Turn {
         ? null
         : jsonEncode(sources.map((source) => source.toJson()).toList()),
     'notice': notice,
+    'file_refs': fileReferences.isEmpty
+        ? null
+        : jsonEncode(
+            fileReferences.map((reference) => reference.toJson()).toList(),
+          ),
   };
 
   factory Turn.fromRow(Map<String, Object?> row) => Turn(
@@ -199,6 +224,12 @@ class Turn {
               .map(WebSource.fromJson)
               .toList(),
     notice: row['notice'] as String?,
+    fileReferences: row['file_refs'] == null
+        ? const []
+        : (jsonDecode(row['file_refs'] as String) as List)
+              .whereType<Json>()
+              .map(FileReference.fromJson)
+              .toList(),
   );
 }
 

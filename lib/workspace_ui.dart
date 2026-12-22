@@ -357,7 +357,7 @@ class _ProjectPageState extends State<ProjectPage> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const Text(
-              'تتاح هذه الملفات لجميع محادثات المشروع عند طلب الرد. الحد 8 ملفات / 15 ميغابايت.',
+              'تتاح هذه الملفات لمحادثات المشروع مع استرجاع المقاطع المناسبة وتحليل الجداول. الحد 8 ملفات / 15 ميغابايت.',
             ),
             const SizedBox(height: 8),
             for (final file in files)

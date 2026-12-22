@@ -65,6 +65,8 @@ Each service requires its own key. The app keeps the gateway associated with the
 | Attachments | Send photos, PDFs, Word documents and supported text files |
 | Image generation and drawings | Generate images with compatible models, render SVG drawings, save and share them |
 | Web search | Search and read public web pages with source links in replies |
+| Deep Research | Plan several research queries, read independent sources and synthesize a cited report |
+| File retrieval and analysis | Retrieve relevant document passages, analyze CSV/TSV and Excel tables, and inspect local references |
 | Memory | Save, edit and forget durable preferences used across chats |
 | Projects | Organize chats with shared instructions and reference files |
 | Voice | Dictate messages, read replies aloud and conduct turn-based voice conversations |
@@ -87,11 +89,12 @@ Each service requires its own key. The app keeps the gateway associated with the
 | File type | Limit and behavior |
 | --- | --- |
 | JPEG, PNG, GIF, WebP | Up to 5 MB. Requires a vision-capable model. |
-| PDF | Up to 10 MB. Claude models receive a document through Messages; other models use Chat Completions, subject to gateway/model support. |
-| Word (`.docx`) | The app extracts and sends up to 300 KB of document text. |
-| UTF-8 text, Markdown, CSV, JSON, code | Up to 300 KB of text, included inside the message as a named file. |
+| PDF | Up to 10 MB. Local text retrieval with page references is available on iOS, macOS and Android 15+. Original PDF delivery remains available on earlier Android versions, scanned or partially readable documents, and visual questions, subject to model support. |
+| Word (`.docx`) | Extract up to 2 MB of text for local document retrieval. |
+| UTF-8 text, Markdown, JSON, code | Up to 2 MB of text, with full context for small files and targeted excerpts for larger files. |
+| CSV, TSV, Excel (`.xlsx`) | Analyze tables locally, including Excel worksheets with shared strings and cached formula values. Up to 2 MB of extracted data and 200,000 cells per table input/workbook. |
 
-The general file limit is 10 MB. Excel workbooks, PowerPoint, legacy `.doc`, archives, audio and video attachments are currently unsupported.
+The general file limit is 10 MB. Legacy `.xls` and `.doc`, PowerPoint, archives, audio and video attachments are currently unsupported.
 
 - Conversations are saved automatically in a local SQLite database. Use the sidebar to start a chat or reopen a saved one. The app opens the most recently active conversation on restart.
 - Streaming uses server-sent events (SSE) where supported. Regular JSON responses also work. Stop a request during generation or web search to retain a partial reply. If a connection fails, your message stays in the history. A stream that only sends keepalive pings times out after five minutes without model events. You can retry with streaming or select a retry without streaming to request a regular JSON response. Each retry may incur another charge. Debug builds log request phases, timing and event counts without logging conversation or credential values.
@@ -104,11 +107,17 @@ The general file limit is 10 MB. Excel workbooks, PowerPoint, legacy `.doc`, arc
 
 #### Web search and live tools
 
-- Choose automatic web search, search every message or turn web access off using the web control next to the model selector. The setting is saved on the device.
+- Choose automatic web search, search every message, Deep Research or turn web access off using the web control next to the model selector. The setting is saved on the device.
 - Compatible models can call `web_search` and `web_fetch` through Claude Messages or OpenAI Chat Completions. The app retrieves public results, reads pages and returns source links with the reply. When a model rejects tool calling, the app can fetch public information for relevant queries or links and use it as context.
 - Search uses DuckDuckGo HTML by default, with Bing RSS and DuckDuckGo Lite as fallbacks. An optional Brave Search API key can be added in the search settings and is stored securely.
 - The web reader retrieves accessible text and HTML over HTTPS. JavaScript-rendered sites, authentication-protected pages and binary files may require other tools. Requests have destination and redirect validation, timeouts, size limits and call limits.
 - Token usage across model-tool rounds and source references are saved with the reply when available.
+
+#### Deep Research, document retrieval and table analysis
+
+- **Deep Research.** Select the mode next to the model and enter a research topic. The selected model proposes two to four public search queries, the app searches them and reads up to six distinct public pages, then the model synthesizes a report with citations, conflicts and retrieval gaps. The interface shows progress and supports cancellation. Planning and synthesis use separate model requests and their token usage is combined. Results depend on search availability and readable pages.
+- **Document retrieval (RAG).** Files attached to the current conversation and active project are indexed locally using Arabic/English keyword normalization and relevance ranking. Large text files use bounded excerpts with file, line, worksheet or PDF page references. The model can request additional excerpts using `search_files`. Models without tool support still receive automatic retrieval results. References used in replies are saved locally and expandable below the answer. PDF text extraction uses PDFKit on Apple platforms and the Android PDF text API on Android 15 or later, up to 300 pages and 500,000 text characters. Scanned PDFs and other cases requiring an original document use the compatible model's PDF input. OCR is a separate capability.
+- **Table analysis.** Upload a CSV, TSV or XLSX file to a conversation or project and ask for totals, averages, counts, grouping, min/max or an exact-value filter. Calculations run locally over parsed rows via `analyze_table`, with automatic numeric profiles available to models without tools. The first populated row is treated as headers. Blank and nonnumeric cells are reported separately. Excel uses cached formula values and recognizable date formats. Grouped results include up to 100 groups and report truncation when applicable. Ask for a chart or dashboard to generate an interactive HTML Artifact based on the calculated results.
 
 #### Memory, projects, voice and Artifacts
 
@@ -251,6 +260,8 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 | المرفقات | إرسال الصور وملفات PDF وWord والملفات النصية المدعومة |
 | توليد الصور والرسم | توليد الصور وعرض رسومات SVG وحفظها ومشاركتها |
 | البحث في الإنترنت | البحث وقراءة صفحات الويب العامة مع إرفاق روابط المصادر |
+| البحث المتعمّق | تخطيط عدة استعلامات وقراءة مصادر مستقلة وإعداد تقرير موثّق |
+| استرجاع الملفات وتحليلها | استرجاع المقاطع المناسبة من المستندات وتحليل CSV وTSV وExcel وعرض المراجع المحلية |
 | الذاكرة | حفظ التفضيلات وتعديلها ونسيانها لاستخدامها عبر المحادثات |
 | المشاريع | تنظيم المحادثات ضمن مشاريع لها تعليمات وملفات مشتركة |
 | الصوت | إملاء الرسائل وقراءة الردود وإجراء محادثات صوتية بتبادل الأدوار |
@@ -273,11 +284,12 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 | نوع الملف | الحد وطريقة التعامل |
 | --- | --- |
 | JPEG وPNG وGIF وWebP | حتى 5 ميغابايت، وتتطلب نموذجاً يدعم الرؤية. |
-| PDF | حتى 10 ميغابايت؛ يرسل إلى Claude بصيغة مستند عبر Messages، وللنماذج الأخرى عبر Chat Completions بحسب الدعم. |
-| Word (`.docx`) | يستخرج التطبيق نص المستند ويرسله بحد أقصى 300 كيلوبايت من النص. |
-| النصوص UTF-8 وMarkdown وCSV وJSON والكود | حتى 300 كيلوبايت من النص، يُضاف إلى سياق الرسالة باسم الملف. |
+| PDF | حتى 10 ميغابايت. استرجاع النص محلياً مع مراجع الصفحات على iOS وmacOS وAndroid 15 فأحدث. يُرسل المستند الأصلي على Android الأقدم وللملفات الممسوحة ضوئياً أو المقروءة جزئياً أو الأسئلة البصرية بحسب دعم النموذج. |
+| Word (`.docx`) | استخراج ما يصل إلى 2 ميغابايت من النص لاسترجاع المقاطع محلياً. |
+| النصوص UTF-8 وMarkdown وJSON والكود | حتى 2 ميغابايت من النص، مع إرسال الملفات الصغيرة كاملة واسترجاع مقاطع مناسبة من الملفات الكبيرة. |
+| CSV وTSV وExcel (`.xlsx`) | تحليل الجداول محلياً بما يشمل أوراق Excel والنصوص المشتركة ونتائج المعادلات المحفوظة. حتى 2 ميغابايت من البيانات المستخرجة و200 ألف خلية لكل ملف جدولي أو مصنف. |
 
-الحد العام للملفات 10 ميغابايت. ملفات Excel وPowerPoint و`doc` القديمة والملفات المضغوطة والصوت والفيديو غير مدعومة حالياً كمرفقات.
+الحد العام للملفات 10 ميغابايت. صيغ `xls` و`doc` القديمة وPowerPoint والملفات المضغوطة والصوت والفيديو غير مدعومة حالياً كمرفقات.
 
 - يحفظ التطبيق المحادثات تلقائياً في قاعدة SQLite محلية. من القائمة الجانبية يمكنك بدء محادثة جديدة أو العودة إلى محادثة محفوظة. عند إعادة تشغيل التطبيق تظهر آخر محادثة نشطة.
 - تظهر الردود تدريجياً عبر SSE عند دعمه. يدعم التطبيق أيضاً الردود بصيغة JSON العادية. يمكن إيقاف الطلب أثناء الرد أو البحث مع حفظ الإجابة الجزئية. عند انقطاع الاتصال تبقى رسالتك محفوظة. ينتهي انتظار البث بعد خمس دقائق متواصلة دون أحداث من النموذج حتى لو استمرت نبضات الاتصال. يمكنك إعادة الطلب مع البث أو اختيار إعادة الطلب بدون بث للحصول على استجابة JSON عادية. قد تُحتسب كل إعادة طلب كطلب جديد. تسجل نسخ التطوير مراحل الطلب وتوقيته وعدد أحداث البث دون تسجيل محتوى المحادثة أو قيم بيانات الاعتماد.
@@ -290,11 +302,17 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 
 #### البحث في الإنترنت والأدوات المباشرة
 
-- يمكنك اختيار البحث التلقائي أو البحث مع كل رسالة أو إيقاف الويب من الزر بجوار النموذج. يحفظ التطبيق الإعداد على الجهاز.
+- يمكنك اختيار البحث التلقائي أو البحث مع كل رسالة أو البحث المتعمّق أو إيقاف الويب من الزر بجوار النموذج. يحفظ التطبيق الإعداد على الجهاز.
 - تستطيع النماذج الداعمة للأدوات استدعاء `web_search` و`web_fetch` بصيغتي Claude Messages وOpenAI Chat Completions. يسترجع التطبيق النتائج العامة ويقرأ الصفحات ويعرض روابط المصادر. عند تعذّر استدعاء الأدوات، يمكنه جلب معلومات عامة للاستفسارات المناسبة أو الروابط ضمن سياق الرد.
 - يستخدم البحث DuckDuckGo HTML افتراضياً، ثم Bing RSS وDuckDuckGo Lite عند تعذّر النتائج. يمكنك إضافة مفتاح Brave Search API اختياري عبر إعدادات البحث، ويُحفظ في التخزين الآمن.
 - تقرأ أداة الويب النص وHTML المتاح عبر HTTPS. قد تحتاج المواقع المعتمدة على JavaScript أو تسجيل الدخول والملفات الثنائية إلى أدوات أخرى. تشمل الحماية التحقق من الوجهات والتحويلات وتقييد المهلة وحجم البيانات وعدد الاستدعاءات.
 - تُحفظ روابط المصادر واستخدام الرموز المجمّع عبر جولات استدعاء النموذج والأدوات عند توفرها.
+
+#### البحث المتعمّق واسترجاع المستندات وتحليل الجداول
+
+- **Deep Research.** اختر البحث المتعمّق بجوار النموذج وأدخل موضوع البحث. يخطّط النموذج المختار لاستعلامين إلى أربعة استعلامات عامة، ويبحث التطبيق عنها ويقرأ ما يصل إلى ست صفحات عامة مختلفة، ثم يكتب النموذج تقريراً بالمصادر ونقاط الاختلاف ونواقص الأدلة. تظهر مراحل التقدّم ويمكن الإيقاف. يستخدم التخطيط والتقرير طلبين منفصلين للنموذج ويُجمع استهلاك الرموز. تتحدد النتائج بإتاحة البحث وإمكانية قراءة الصفحات.
+- **استرجاع المستندات (RAG).** تُفهرس ملفات المحادثة الحالية والمشروع النشط محلياً باستخدام تطبيع الكلمات العربية والإنجليزية وترتيب المقاطع حسب الصلة. تُستخدم مقاطع محددة من الملفات النصية الكبيرة مع مراجع الملف والأسطر أو ورقة العمل أو صفحة PDF. يستطيع النموذج طلب مقاطع إضافية بأداة `search_files`، وتصل المقاطع المسترجعة تلقائياً إلى النماذج التي تفتقر إلى دعم الأدوات. تُحفظ المراجع مع الرد ويمكن توسيعها أسفله. يعتمد استخراج PDF على PDFKit في أجهزة Apple وعلى API النص في Android 15 فأحدث، حتى 300 صفحة و500 ألف محرف نصي. تستخدم المستندات الممسوحة ضوئياً والحالات التي تتطلب المستند الأصلي إمكانات PDF في النموذج المتوافق. يبقى OCR قدرة منفصلة.
+- **تحليل الجداول.** ارفع ملف CSV أو TSV أو XLSX للمحادثة أو المشروع واسأل عن المجاميع والمتوسطات والعدد والتجميع والحد الأدنى والأقصى أو التصفية بقيمة دقيقة. تجري الحسابات محلياً على الصفوف بأداة `analyze_table`، وتتاح الإحصاءات التلقائية للنماذج التي تفتقر إلى دعم الأدوات. يُعامل أول صف يحتوي على بيانات كرؤوس أعمدة، وتُحسب الخلايا الفارغة وغير الرقمية بصورة مستقلة. يستخدم Excel نتائج المعادلات المحفوظة وتنسيقات التاريخ المعروفة. تعرض نتائج التجميع حتى 100 مجموعة وتشير إلى الاختصار عند حدوثه. اطلب مخططاً أو لوحة معلومات لتوليد Artifact تفاعلي اعتماداً على النتائج المحسوبة.
 
 #### الذاكرة والمشاريع والصوت والـ Artifacts
 

@@ -952,7 +952,7 @@ void main() {
     expect(readFile('cat.png', base64Decode(pixel)).mime, 'image/png');
 
     const unsupported =
-        'لا يمكن إرسال هذا النوع من الملفات. أرسل PDF أو مستند Word (docx) أو ملفاً نصياً أو صورة.';
+        'لا يمكن إرسال هذا النوع من الملفات. أرسل PDF أو Word (docx) أو Excel (xlsx) أو CSV أو ملفاً نصياً أو صورة.';
     expect(
       () => readFile(
         'song.mp3',
@@ -960,7 +960,10 @@ void main() {
       ),
       refused(unsupported),
     );
-    expect(() => readFile('sheet.xlsx', docx('')), refused(unsupported));
+    expect(
+      () => readFile('sheet.xlsx', docx('')),
+      refused('تعذّرت قراءة ملف Excel (xlsx).'),
+    );
     expect(
       () => readFile('empty.docx', docx('<w:p/>')),
       refused('لم أجد نصاً في مستند Word.'),
@@ -970,7 +973,7 @@ void main() {
         'big.txt',
         Uint8List(maxTextBytes + 1)..fillRange(0, maxTextBytes + 1, 0x61),
       ),
-      refused('نص الملف أطول من 300 كيلوبايت. أرسل جزءاً منه أو لخّصه.'),
+      refused('نص الملف أطول من 2 ميغابايت. أرسل جزءاً منه أو لخّصه.'),
     );
     expect(sizeLabel(512), '512 بايت');
     expect(sizeLabel(2048), '2 كيلوبايت');

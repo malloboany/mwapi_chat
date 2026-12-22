@@ -1,4 +1,5 @@
 import AVFoundation
+import PDFKit
 import Speech
 #if os(iOS)
 import Flutter
@@ -9,6 +10,7 @@ import FlutterMacOS
 // Flutter handlers and delegate state are confined to the main thread.
 final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
   private let channel: FlutterMethodChannel
+  private let files: FlutterMethodChannel
   private let engine = AVAudioEngine()
   private let synth = AVSpeechSynthesizer()
   private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -22,8 +24,18 @@ final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Senda
 
   init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "mwapi/voice", binaryMessenger: messenger)
+    files = FlutterMethodChannel(name: "mwapi/files", binaryMessenger: messenger)
     super.init()
     synth.delegate = self
+    files.setMethodCallHandler { call, result in
+      guard call.method == "extractPdfText" else { result(FlutterMethodNotImplemented); return }
+      guard let bytes = call.arguments as? FlutterStandardTypedData, bytes.data.count <= 10 * 1024 * 1024 else { result(nil); return }
+      let data = bytes.data
+      DispatchQueue.global(qos: .userInitiated).async {
+        let response = Self.extractPdfText(data)
+        DispatchQueue.main.async { result(response) }
+      }
+    }
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else { result(FlutterMethodNotImplemented); return }
       let args = call.arguments as? [String: Any] ?? [:]
@@ -38,6 +50,19 @@ final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Senda
       default: result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  private static func extractPdfText(_ data: Data) -> [String: Any]? {
+    guard let document = PDFDocument(data: data), !document.isLocked else { return nil }
+    var pages: [String] = []
+    var total = 0
+    for index in 0..<min(document.pageCount, 300) {
+      let text = document.page(at: index)?.string ?? ""
+      total += text.utf16.count
+      if total > 500_000 { break }
+      pages.append(text)
+    }
+    return ["pages": pages, "complete": pages.count == document.pageCount]
   }
 
   private func listen(id: Int, language: String, result: @escaping FlutterResult) {

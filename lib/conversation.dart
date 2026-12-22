@@ -97,6 +97,7 @@ class _ConversationState extends State<Conversation>
   String get webLabel => switch (webMode) {
     WebMode.auto => 'ويب تلقائي',
     WebMode.always => 'بحث دائم',
+    WebMode.research => 'بحث متعمّق',
     WebMode.off => 'الويب متوقف',
   };
   late String model = key.model;
@@ -579,7 +580,9 @@ class _ConversationState extends State<Conversation>
               ListTile(
                 leading: const Icon(Icons.attach_file_rounded),
                 title: const Text('ملف'),
-                subtitle: const Text('PDF أو Word أو ملف نصي أو صورة'),
+                subtitle: const Text(
+                  'PDF أو Word أو Excel أو CSV أو نص أو صورة',
+                ),
                 onTap: () => Navigator.pop(context, true),
               ),
             ],
@@ -754,49 +757,57 @@ class _ConversationState extends State<Conversation>
     final choice = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (mode, title, subtitle) in [
-              (
-                WebMode.auto,
-                'بحث تلقائي',
-                'يبحث عندما يحتاج معلومات حديثة. قد يرسل كلمات البحث إلى محرك البحث.',
-              ),
-              (
-                WebMode.always,
-                'بحث دائماً',
-                'اطلب البحث لكل رسالة، وقد تُرسل كلمات السؤال إلى محرك البحث.',
-              ),
-              (
-                WebMode.off,
-                'إيقاف الويب',
-                'الإجابة دون استخدام أدوات البحث والتصفح.',
-              ),
-            ])
-              ListTile(
-                leading: Icon(
-                  webMode == mode
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (mode, title, subtitle) in [
+                (
+                  WebMode.auto,
+                  'بحث تلقائي',
+                  'يبحث عندما يحتاج معلومات حديثة. قد يرسل كلمات البحث إلى محرك البحث.',
                 ),
-                title: Text(title),
-                subtitle: Text(subtitle),
-                onTap: () => Navigator.pop(context, mode.name),
-              ),
-            if (widget.saveBraveKey != null)
-              ListTile(
-                leading: const Icon(Icons.manage_search),
-                title: const Text('محرك البحث'),
-                subtitle: Text(
-                  (widget.braveKey ?? '').isEmpty
-                      ? 'تلقائي · DuckDuckGo وBing'
-                      : 'Brave Search API',
+                (
+                  WebMode.always,
+                  'بحث دائماً',
+                  'اطلب البحث لكل رسالة، وقد تُرسل كلمات السؤال إلى محرك البحث.',
                 ),
-                onTap: () => Navigator.pop(context, 'provider'),
-              ),
-          ],
+                (
+                  WebMode.research,
+                  'بحث متعمّق · Deep Research',
+                  'يخطط لعدة محاور عامة، يبحث ويقرأ المصادر ثم يكتب تقريراً موثّقاً. يحتاج وقتاً وطلبين للنموذج على الأقل.',
+                ),
+                (
+                  WebMode.off,
+                  'إيقاف الويب',
+                  'الإجابة دون استخدام أدوات البحث والتصفح.',
+                ),
+              ])
+                ListTile(
+                  leading: Icon(
+                    webMode == mode
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                  ),
+                  title: Text(title),
+                  subtitle: Text(subtitle),
+                  onTap: () => Navigator.pop(context, mode.name),
+                ),
+              if (widget.saveBraveKey != null)
+                ListTile(
+                  leading: const Icon(Icons.manage_search),
+                  title: const Text('محرك البحث'),
+                  subtitle: Text(
+                    (widget.braveKey ?? '').isEmpty
+                        ? 'تلقائي · DuckDuckGo وBing'
+                        : 'Brave Search API',
+                  ),
+                  onTap: () => Navigator.pop(context, 'provider'),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -1813,6 +1824,36 @@ class _Bubble extends StatelessWidget {
                   ),
                 ),
             ],
+            if (turn.fileReferences.isNotEmpty)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                leading: const Icon(Icons.snippet_folder_outlined),
+                title: Text(
+                  'مراجع الملفات (${turn.fileReferences.length})',
+                  style: theme.textTheme.labelLarge,
+                ),
+                children: [
+                  for (final reference in turn.fileReferences)
+                    ExpansionTile(
+                      tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+                      title: Text(
+                        '${reference.id} · ${reference.name}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(reference.location),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+                          child: SelectableText(
+                            reference.text,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
             if (!streaming &&
                 (!user || turn.input != null || turn.output != null))
               Padding(

@@ -14,13 +14,13 @@ class History {
   static Future<History> open() async {
     final db = await openDatabase(
       'mwapi_chat.db',
-      version: 5,
+      version: 6,
       onCreate: (db, _) async {
         await db.execute(
           'CREATE TABLE threads(id INTEGER PRIMARY KEY, title TEXT NOT NULL, model TEXT NOT NULL, updated INTEGER NOT NULL, key TEXT, project INTEGER)',
         );
         await db.execute(
-          'CREATE TABLE turns(id INTEGER PRIMARY KEY, chat INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, image BLOB, mime TEXT, input INTEGER, output INTEGER, name TEXT, sources TEXT, notice TEXT)',
+          'CREATE TABLE turns(id INTEGER PRIMARY KEY, chat INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, image BLOB, mime TEXT, input INTEGER, output INTEGER, name TEXT, sources TEXT, notice TEXT, file_refs TEXT)',
         );
         await db.execute('CREATE INDEX turns_by_chat ON turns(chat, id)');
         await _createWorkspace(db);
@@ -39,6 +39,9 @@ class History {
         if (from < 5) {
           await db.execute('ALTER TABLE threads ADD COLUMN project INTEGER');
           await _createWorkspace(db);
+        }
+        if (from < 6) {
+          await db.execute('ALTER TABLE turns ADD COLUMN file_refs TEXT');
         }
       },
     );
@@ -60,7 +63,7 @@ class History {
 
   Future<List<Turn>> turns(int id) async {
     final rows = await db.rawQuery(
-      'SELECT id, role, text, mime, name, input, output, sources, notice, length(image) AS size FROM turns WHERE chat = ? ORDER BY id',
+      'SELECT id, role, text, mime, name, input, output, sources, notice, file_refs, length(image) AS size FROM turns WHERE chat = ? ORDER BY id',
       [id],
     );
     final messages = <Turn>[];

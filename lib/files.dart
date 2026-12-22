@@ -3,9 +3,11 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:xml/xml.dart';
 
 import 'chat.dart';
+import 'data_tables.dart';
 
 /// The largest picture the app sends.
 const maxImageBytes = 5 * 1024 * 1024;
@@ -13,11 +15,11 @@ const maxImageBytes = 5 * 1024 * 1024;
 /// The largest PDF or Word file the app reads.
 const maxFileBytes = 10 * 1024 * 1024;
 
-/// The most text a file may add to a message, about 75,000 tokens.
-const maxTextBytes = 300 * 1024;
+/// The most extracted text stored locally. Large files are retrieved in chunks.
+const maxTextBytes = 2 * 1024 * 1024;
 
 const _unsupported =
-    'لا يمكن إرسال هذا النوع من الملفات. أرسل PDF أو مستند Word (docx) أو ملفاً نصياً أو صورة.';
+    'لا يمكن إرسال هذا النوع من الملفات. أرسل PDF أو Word (docx) أو Excel (xlsx) أو CSV أو ملفاً نصياً أو صورة.';
 
 /// Opens the system file picker and reads the chosen file. Null when the
 /// user cancels.
@@ -28,8 +30,15 @@ Future<Attachment?> pickAttachment() async {
   if (size != null && size > maxFileBytes) {
     throw const ChatError('اختر ملفاً حجمه 10 ميغابايت أو أقل.');
   }
-  return readFile(file.name, await file.readAsBytes());
+  final bytes = await file.readAsBytes();
+  final input = (name: file.name, bytes: bytes);
+  return bytes.length > 100000
+      ? compute(_readPicked, input)
+      : _readPicked(input);
 }
+
+Attachment _readPicked(({String name, Uint8List bytes}) input) =>
+    readFile(input.name, input.bytes);
 
 /// Turns a picked file into an attachment the model can read: a picture,
 /// a PDF, or text. Word documents become their text.
@@ -49,10 +58,18 @@ Attachment readFile(String name, Uint8List bytes) {
   final extension = name.contains('.')
       ? name.split('.').last.toLowerCase()
       : '';
+  if (extension == 'xlsx' && !_starts(bytes, const [0x50, 0x4b, 3, 4])) {
+    throw const ChatError('تعذّرت قراءة ملف Excel (xlsx).');
+  }
   final String text;
   if (_starts(bytes, const [0x50, 0x4b, 3, 4])) {
-    // A zip: Word documents are zips of XML. Other Office files are not
-    // read, so they are refused rather than sent as noise.
+    if (extension == 'xlsx') {
+      final workbook = utf8.encode(encodeWorkbook(readWorkbook(bytes)));
+      if (workbook.length > maxTextBytes) {
+        throw const ChatError('بيانات Excel المستخرجة تتجاوز 2 ميغابايت.');
+      }
+      return Attachment(workbook, workbookMime, name: name);
+    }
     if (extension != 'docx') throw const ChatError(_unsupported);
     text = wordText(bytes);
     if (text.trim().isEmpty) {
@@ -64,8 +81,17 @@ Attachment readFile(String name, Uint8List bytes) {
   final encoded = utf8.encode(text);
   if (encoded.length > maxTextBytes) {
     throw const ChatError(
-      'نص الملف أطول من 300 كيلوبايت. أرسل جزءاً منه أو لخّصه.',
+      'نص الملف أطول من 2 ميغابايت. أرسل جزءاً منه أو لخّصه.',
     );
+  }
+  if (extension == 'csv' || extension == 'tsv') {
+    final rows = delimitedRows(
+      text,
+      delimiter: extension == 'tsv' ? '\t' : null,
+    );
+    if (rows.isEmpty) {
+      throw const ChatError('لم أجد بيانات قابلة للقراءة في الملف الجدولي.');
+    }
   }
   return Attachment(encoded, 'text/plain', name: name);
 }

@@ -4,9 +4,12 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.pdf.PdfRenderer
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -16,6 +19,7 @@ import android.speech.tts.UtteranceProgressListener
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.Locale
 
 class MainActivity : FlutterActivity() {
@@ -34,6 +38,20 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mwapi/files").setMethodCallHandler { call, result ->
+            if (call.method != "extractPdfText") {
+                result.notImplemented()
+            } else if (Build.VERSION.SDK_INT < 35) {
+                result.success(null)
+            } else {
+                val bytes = call.arguments as? ByteArray
+                if (bytes == null || bytes.size > 10 * 1024 * 1024) result.success(null)
+                else Thread {
+                    val text = extractPdfText(bytes)
+                    runOnUiThread { result.success(text) }
+                }.start()
+            }
+        }
         voice = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mwapi/voice")
         voice.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -52,6 +70,28 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun extractPdfText(bytes: ByteArray): Map<String, Any>? {
+        if (Build.VERSION.SDK_INT < 35) return null
+        val file = try { File.createTempFile("mwapi-pdf-", ".pdf", cacheDir) } catch (_: Exception) { return null }
+        return try {
+            file.writeBytes(bytes)
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                PdfRenderer(descriptor).use { renderer ->
+                    val pages = mutableListOf<String>()
+                    var total = 0
+                    for (index in 0 until minOf(renderer.pageCount, 300)) {
+                        val text = renderer.openPage(index).use { page -> page.textContents.joinToString("\n") { it.text } }
+                        total += text.length
+                        if (total > 500000) break
+                        pages.add(text)
+                    }
+                    mapOf("pages" to pages, "complete" to (pages.size == renderer.pageCount))
+                }
+            }
+        } catch (_: Exception) { null }
+        finally { file.delete() }
     }
 
     private fun listen(request: ListenRequest) {

@@ -9,7 +9,7 @@ import 'package:xml/xml.dart' as xml;
 
 import 'chat.dart';
 
-enum WebMode { auto, always, off }
+enum WebMode { auto, always, research, off }
 
 class ToolResult {
   const ToolResult(
