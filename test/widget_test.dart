@@ -10,6 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mwapi_chat/account.dart';
+import 'package:mwapi_chat/advanced_models.dart';
+import 'package:mwapi_chat/assistant_models.dart';
+import 'package:mwapi_chat/prompt_library.dart';
 import 'package:mwapi_chat/artifacts.dart';
 import 'package:mwapi_chat/voice.dart';
 import 'package:html/parser.dart' as html;
@@ -42,6 +45,7 @@ class MemoryHistory implements History {
     String keyId,
     Turn turn, {
     int? projectId,
+    AssistantProfile? assistant,
   }) async {
     final id =
         current?.id ??
@@ -52,10 +56,35 @@ class MemoryHistory implements History {
       model,
       keyId,
       current?.projectId ?? projectId,
+      current?.assistant ?? assistant,
+      current?.parentId,
     );
     items[id] = thread;
     (messages[id] ??= []).add(turn);
     return thread;
+  }
+
+  @override
+  Future<Thread> branch(Thread source, int count) async {
+    final id =
+        items.keys.fold(0, (highest, id) => id > highest ? id : highest) + 1;
+    final fork = Thread(
+      id,
+      '↳ ${source.title}',
+      source.model,
+      source.keyId,
+      source.projectId,
+      source.assistant,
+      source.id,
+    );
+    items[id] = fork;
+    messages[id] = messages[source.id]!.take(count).toList();
+    for (final entry in revisions.entries.toList()) {
+      if (entry.key.$1 == source.id && entry.key.$2 < count) {
+        revisions[(id, entry.key.$2, entry.key.$3)] = [...entry.value];
+      }
+    }
+    return fork;
   }
 
   @override
@@ -67,12 +96,52 @@ class MemoryHistory implements History {
   Future<void> deleteThread(int id) async {
     items.remove(id);
     messages.remove(id);
+    revisions.removeWhere((key, _) => key.$1 == id);
   }
 
   @override
   Future<void> deleteAllThreads() async {
     items.clear();
     messages.clear();
+    revisions.clear();
+  }
+
+  final promptItems = <PromptTemplate>[];
+  final revisions = <(int, int, int), List<ArtifactRevision>>{};
+  @override
+  Future<List<PromptTemplate>> prompts() async => [...promptItems];
+  @override
+  Future<PromptTemplate> savePrompt(int? id, String title, String body) async {
+    final result = PromptTemplate(
+      id ?? ((promptItems.lastOrNull?.id ?? 0) + 1),
+      title,
+      body,
+    );
+    promptItems.removeWhere((item) => item.id == id);
+    promptItems.add(result);
+    return result;
+  }
+
+  @override
+  Future<void> deletePrompt(int id) async =>
+      promptItems.removeWhere((item) => item.id == id);
+  @override
+  Future<List<ArtifactRevision>> artifactVersions(
+    int chat,
+    int turn,
+    int block,
+  ) async => [...?revisions[(chat, turn, block)]];
+  @override
+  Future<ArtifactRevision> saveArtifactVersion(
+    int chat,
+    int turn,
+    int block,
+    String code,
+  ) async {
+    final items = revisions.putIfAbsent((chat, turn, block), () => []);
+    final result = ArtifactRevision(items.length + 2, code, 0);
+    items.add(result);
+    return result;
   }
 
   final projectItems = <ChatProject>[];
@@ -131,7 +200,15 @@ class MemoryHistory implements History {
   @override
   Future<void> moveThread(int id, int? projectId) async {
     final thread = items[id]!;
-    items[id] = Thread(id, thread.title, thread.model, thread.keyId, projectId);
+    items[id] = Thread(
+      id,
+      thread.title,
+      thread.model,
+      thread.keyId,
+      projectId,
+      thread.assistant,
+      thread.parentId,
+    );
   }
 
   @override
@@ -204,6 +281,105 @@ Future<void> beginChat(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'artifact edits preserve original and reopen the latest revision',
+    (tester) async {
+      final history = MemoryHistory();
+      final thread = await history.append(
+        null,
+        'test-model',
+        'test-key',
+        Turn('assistant', 'original'),
+      );
+      final store = ArtifactRevisionStore(
+        () => history.artifactVersions(thread.id, 0, 0),
+        (code) => history.saveArtifactVersion(thread.id, 0, 0, code),
+      );
+      Widget page() => MaterialApp(
+        home: ArtifactPage(
+          const Artifact('original', 'text'),
+          revisionStore: store,
+        ),
+      );
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('تعديل Artifact'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'edited');
+      await tester.tap(find.text('حفظ إصدار'));
+      await tester.pumpAndSettle();
+      expect(find.text('edited'), findsOneWidget);
+      expect((await store.load()).single.number, 2);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.text('edited'), findsOneWidget);
+      await tester.tap(find.byType(DropdownButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الإصدار 1').last);
+      await tester.pumpAndSettle();
+      expect(find.text('original'), findsOneWidget);
+      await tester.tap(find.text('استعادة الإصدار'));
+      await tester.pumpAndSettle();
+      expect((await store.load()).map((item) => item.code), [
+        'edited',
+        'original',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'prompt template inserts filled variables into the draft route result',
+    (tester) async {
+      final history = MemoryHistory();
+      await history.savePrompt(
+        null,
+        'Explain topic',
+        'Explain {{topic}} in {{language}}.',
+      );
+      String? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) {
+              return Scaffold(
+                body: TextButton(
+                  onPressed: () async {
+                    result = await Navigator.push<String>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            PromptLibraryPage(history, canInsert: true),
+                      ),
+                    );
+                  },
+                  child: const Text('Open'),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Explain topic'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'topic'),
+        'Flutter',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'language'),
+        'Arabic',
+      );
+      await tester.tap(find.text('إدراج'));
+      await tester.pumpAndSettle();
+      expect(result, 'Explain Flutter in Arabic.');
+      await history.deleteAllThreads();
+      expect((await history.prompts()).single.title, 'Explain topic');
+    },
+  );
 
   testWidgets('first launch accepts and saves the pasted key', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
@@ -1201,7 +1377,14 @@ void main() {
         }
         final json = jsonDecode(await body.bytesToString()) as Json;
         expect(json['stream'], true);
-        expect(json.containsKey('tools'), false);
+        expect(
+          (json['tools'] as List).map((tool) => tool['name']),
+          isNot(contains('web_search')),
+        );
+        expect(
+          (json['tools'] as List).map((tool) => tool['name']),
+          contains('run_code'),
+        );
         return http.StreamedResponse(
           chunks.stream,
           200,

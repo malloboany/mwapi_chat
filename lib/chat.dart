@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'assistant_models.dart';
+
 typedef Json = Map<String, dynamic>;
 
 /// A picture or a file sent with a message, or a generated picture.
@@ -96,6 +98,35 @@ class FileReference {
   );
 }
 
+class CodeRun {
+  const CodeRun(this.code, this.stdout, {this.result, this.error});
+  final String code;
+  final String stdout;
+  final String? result;
+  final String? error;
+  bool get succeeded => error == null;
+
+  Json toJson() => {
+    'code': code,
+    'stdout': stdout,
+    if (result != null) 'result': result,
+    if (error != null) 'error': error,
+  };
+
+  factory CodeRun.fromJson(Json json) => CodeRun(
+    json['code'] as String,
+    json['stdout'] as String,
+    result: json['result'] as String?,
+    error: json['error'] as String?,
+  );
+
+  Json get evidence => {
+    'stdout': stdout,
+    if (result != null) 'result': result,
+    if (error != null) 'error': error,
+  };
+}
+
 class Turn {
   const Turn(
     this.role,
@@ -106,6 +137,8 @@ class Turn {
     this.sources = const [],
     this.fileReferences = const [],
     this.notice,
+    this.generatedFiles = const [],
+    this.codeRuns = const [],
   });
   final String role;
   final String text;
@@ -117,14 +150,26 @@ class Turn {
   final List<WebSource> sources;
   final List<FileReference> fileReferences;
   final String? notice;
+  final List<Attachment> generatedFiles;
+  final List<CodeRun> codeRuns;
 
   /// What the APIs receive: only the user's attachments. A generated
   /// picture stays on the device and is described in [_text] instead.
   Attachment? get _sent => role == 'user' ? attachment : null;
 
-  String get _text => role == 'assistant' && text.isEmpty
-      ? (attachment == null ? '…' : '[صورة مولّدة]')
-      : text;
+  String get _text => [
+    if (role == 'assistant' &&
+        text.isEmpty &&
+        generatedFiles.isEmpty &&
+        codeRuns.isEmpty)
+      attachment == null ? '…' : '[صورة مولّدة]'
+    else
+      text,
+    if (generatedFiles.isNotEmpty)
+      'Files generated locally: ${generatedFiles.map((file) => file.name).join(', ')}',
+    if (codeRuns.isNotEmpty)
+      'Local code execution results: ${jsonEncode(codeRuns.map((run) => run.evidence).toList())}',
+  ].where((text) => text.isNotEmpty).join('\n\n');
 
   Json toApi() => {
     'role': role,
@@ -198,6 +243,9 @@ class Turn {
         ? null
         : jsonEncode(sources.map((source) => source.toJson()).toList()),
     'notice': notice,
+    'code_runs': codeRuns.isEmpty
+        ? null
+        : jsonEncode(codeRuns.map((run) => run.toJson()).toList()),
     'file_refs': fileReferences.isEmpty
         ? null
         : jsonEncode(
@@ -205,7 +253,10 @@ class Turn {
           ),
   };
 
-  factory Turn.fromRow(Map<String, Object?> row) => Turn(
+  factory Turn.fromRow(
+    Map<String, Object?> row, {
+    List<Attachment> generatedFiles = const [],
+  }) => Turn(
     row['role'] as String,
     row['text'] as String,
     attachment: row['image'] == null
@@ -224,6 +275,13 @@ class Turn {
               .map(WebSource.fromJson)
               .toList(),
     notice: row['notice'] as String?,
+    generatedFiles: generatedFiles,
+    codeRuns: row['code_runs'] == null
+        ? const []
+        : (jsonDecode(row['code_runs'] as String) as List)
+              .whereType<Json>()
+              .map(CodeRun.fromJson)
+              .toList(),
     fileReferences: row['file_refs'] == null
         ? const []
         : (jsonDecode(row['file_refs'] as String) as List)
@@ -234,7 +292,15 @@ class Turn {
 }
 
 class Thread {
-  const Thread(this.id, this.title, this.model, [this.keyId, this.projectId]);
+  const Thread(
+    this.id,
+    this.title,
+    this.model, [
+    this.keyId,
+    this.projectId,
+    this.assistant,
+    this.parentId,
+  ]);
   final int id;
   final String title;
   final String model;
@@ -242,4 +308,6 @@ class Thread {
   /// The key last used in this chat, null for chats from before named keys.
   final String? keyId;
   final int? projectId;
+  final AssistantProfile? assistant;
+  final int? parentId;
 }

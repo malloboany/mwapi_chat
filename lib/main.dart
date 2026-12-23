@@ -10,10 +10,17 @@ import 'preferences.dart';
 import 'localization.dart';
 import 'setup.dart';
 import 'web_tools.dart';
+import 'telemetry.dart';
+import 'assistant_models.dart';
+import 'assistant_config_store.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  Telemetry.initialize();
   runApp(const ChatApp());
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    Telemetry.call<bool>('initialNotificationPermission');
+  });
 }
 
 class ChatApp extends StatefulWidget {
@@ -35,6 +42,8 @@ class _ChatAppState extends State<ChatApp> {
   WebMode webMode = WebMode.auto;
   bool loadFailed = false;
   AppPreferences preferences = const AppPreferences();
+  AssistantConfig assistantConfig = const AssistantConfig();
+  static final assistantStore = AssistantConfigStore(store.vault);
 
   @override
   void initState() {
@@ -45,6 +54,9 @@ class _ChatAppState extends State<ChatApp> {
   Future<void> load() async {
     try {
       final ring = await store.load();
+      final config = await assistantStore.load().catchError(
+        (_) => const AssistantConfig(),
+      );
       final searchKey = await store.vault.read(key: 'mwapi.brave_key');
       final searchMode = await store.vault.read(key: 'mwapi.web_mode');
       final storedPreferences = AppPreferences.decode(
@@ -53,6 +65,7 @@ class _ChatAppState extends State<ChatApp> {
       if (mounted) {
         setState(() {
           keys = ring;
+          assistantConfig = config;
           preferences = storedPreferences;
           braveKey = searchKey;
           webMode =
@@ -91,6 +104,11 @@ class _ChatAppState extends State<ChatApp> {
   Future<void> savePreferences(AppPreferences next) async {
     await store.vault.write(key: 'mwapi.preferences', value: next.encode());
     if (mounted) setState(() => preferences = next);
+  }
+
+  Future<void> saveAssistantConfig(AssistantConfig next) async {
+    await assistantStore.save(next);
+    if (mounted) setState(() => assistantConfig = next);
   }
 
   @override
@@ -141,6 +159,8 @@ class _ChatAppState extends State<ChatApp> {
             saveKeys: save,
             client: client,
             history: history,
+            assistantConfig: assistantConfig,
+            saveAssistantConfig: saveAssistantConfig,
             braveKey: braveKey,
             saveBraveKey: saveBraveKey,
             initialWebMode: webMode,

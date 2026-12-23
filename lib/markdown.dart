@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'localization.dart';
 import 'drawing.dart';
 import 'artifacts.dart';
+import 'advanced_models.dart';
 
 /// Renders a model reply written in GitHub-flavoured Markdown: headings,
 /// emphasis, lists, quotes, tables, code blocks and tappable links.
@@ -17,7 +18,13 @@ import 'artifacts.dart';
 /// Arabic paragraph with English terms stays right-to-left and an English
 /// paragraph stays left-to-right. Code is always left-to-right.
 class MarkdownView extends StatefulWidget {
-  const MarkdownView(this.data, {super.key, this.artifacts = true});
+  const MarkdownView(
+    this.data, {
+    super.key,
+    this.artifacts = true,
+    this.revisionStore,
+  });
+  final ArtifactRevisionStore? Function(int)? revisionStore;
   final String data;
   final bool artifacts;
 
@@ -105,6 +112,7 @@ class _MarkdownViewState extends State<MarkdownView> {
       recognizers,
       _open,
       widget.artifacts,
+      widget.revisionStore,
     ).document(nodes),
   );
 }
@@ -162,14 +170,21 @@ TextDirection _directionOf(Iterable<md.Node> nodes, TextDirection main) {
 }
 
 class _Builder {
-  _Builder(BuildContext context, this.recognizers, this.open, this.artifacts)
-    : context = context,
+  _Builder(
+    BuildContext context,
+    this.recognizers,
+    this.open,
+    this.artifacts,
+    this.revisionStore,
+  ) : context = context,
       colors = Theme.of(context).colorScheme,
       base = DefaultTextStyle.of(context).style,
       ambient = Directionality.of(context);
 
   final BuildContext context;
   final bool artifacts;
+  final ArtifactRevisionStore? Function(int)? revisionStore;
+  int artifactIndex = 0;
   final List<TapGestureRecognizer> recognizers;
   final void Function(String href) open;
   final ColorScheme colors;
@@ -324,9 +339,13 @@ class _Builder {
         : '';
     final text = pre.textContent.replaceFirst(RegExp(r'\n$'), '');
     final artifact = Artifact(text, language);
+    final index = artifactIndex++;
+    final store = revisionStore?.call(index);
     void openArtifact() => Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => ArtifactPage(artifact)),
+      MaterialPageRoute<void>(
+        builder: (_) => ArtifactPage(artifact, revisionStore: store),
+      ),
     );
     if (artifacts && (artifact.kind == 'html' || artifact.kind == 'markdown')) {
       return Card(
@@ -372,6 +391,21 @@ class _Builder {
                       ),
                     ),
                   ),
+                  if (artifacts && artifact.isPython)
+                    IconButton(
+                      tooltip: context.tr('تنفيذ الكود'),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => ArtifactPage(
+                            artifact,
+                            runOnOpen: true,
+                            revisionStore: store,
+                          ),
+                        ),
+                      ),
+                    ),
                   if (artifacts)
                     IconButton(
                       tooltip: context.tr('فتح Artifact'),

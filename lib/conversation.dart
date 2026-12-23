@@ -1,4 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'advanced_models.dart';
+import 'assistant_models.dart';
+import 'assistant_settings.dart';
+import 'mcp.dart';
+import 'model_routing.dart';
+import 'telemetry.dart';
+import 'prompt_library.dart';
+import 'ocr.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
@@ -20,6 +30,7 @@ import 'mwapi.dart';
 import 'setup.dart';
 import 'settings.dart';
 import 'preferences.dart';
+import 'productivity_ui.dart';
 import 'web_tools.dart';
 import 'workspace.dart';
 import 'workspace_ui.dart';
@@ -37,6 +48,8 @@ class Conversation extends StatefulWidget {
     this.saveBraveKey,
     this.initialWebMode = WebMode.auto,
     this.saveWebMode,
+    this.assistantConfig = const AssistantConfig(),
+    this.saveAssistantConfig,
   });
 
   /// The saved keys. The chat uses the active one.
@@ -46,6 +59,8 @@ class Conversation extends StatefulWidget {
   final Future<void> Function(Keyring) saveKeys;
   final http.Client client;
   final Future<History> history;
+  final AssistantConfig assistantConfig;
+  final Future<void> Function(AssistantConfig)? saveAssistantConfig;
   final String? braveKey;
   final Future<void> Function(String?)? saveBraveKey;
   final WebMode initialWebMode;
@@ -71,11 +86,19 @@ class _ConversationState extends State<Conversation>
   String get voiceLanguage => context.preferences.dictationLanguage;
   String voicePrefix = '';
   int playbackGeneration = 0;
+  SpeechStreamBuffer? liveSpeech;
+  final speechQueue = <String>[];
+  Future<void>? speechDrain;
+  bool voiceInterrupted = false;
+  bool resumeAfterInterrupt = false;
+
   List<Thread> threads = [];
   List<ChatProject> projects = [];
   int? projectId;
+  AssistantProfile? activeAssistant;
   bool onHome = true, temporary = false;
   int conversationGeneration = 0;
+  final privateRevisions = <(int, int), List<ArtifactRevision>>{};
   String? temporaryGatewayBase;
   bool memoryEnabled = true;
   ChatProject? get activeProject =>
@@ -241,7 +264,8 @@ class _ConversationState extends State<Conversation>
 
   void endVoiceMode() {
     if (!mounted || (!voiceMode && !listening && !speaking)) return;
-    playbackGeneration++;
+    cancelLiveSpeech();
+    resumeAfterInterrupt = false;
     setState(() {
       voiceMode = false;
       listening = false;
@@ -269,6 +293,86 @@ class _ConversationState extends State<Conversation>
       speaking = false;
     });
     if (!listening) await dictate();
+  }
+
+  void cancelLiveSpeech() {
+    playbackGeneration++;
+    liveSpeech = null;
+    speechQueue.clear();
+    speechDrain = null;
+  }
+
+  void queueLiveSpeech(String text, {bool complete = false}) {
+    if (!voiceMode || liveSpeech == null) return;
+    if (text.isEmpty && !complete) speechQueue.clear();
+    speechQueue.addAll(liveSpeech!.update(text, complete: complete));
+    if (speechQueue.isNotEmpty && speechDrain == null) {
+      final generation = playbackGeneration;
+      speechDrain = drainLiveSpeech(generation);
+    }
+  }
+
+  Future<void> drainLiveSpeech(int generation) async {
+    // Defer so the caller can retain the future before any callbacks finish.
+    await Future<void>.value();
+    if (!mounted || generation != playbackGeneration) return;
+    setState(() => speaking = true);
+    final preference = context.preferences.readingLanguage;
+    try {
+      while (mounted &&
+          voiceMode &&
+          generation == playbackGeneration &&
+          speechQueue.isNotEmpty) {
+        final message = speechQueue.removeAt(0);
+        final language = preference == 'auto'
+            ? (RegExp(r'[\u0600-\u06ff]').hasMatch(message) ? 'ar' : 'en-US')
+            : preference;
+        try {
+          if (!await speech.speak(message, language)) {
+            if (generation == playbackGeneration) speechQueue.clear();
+            break;
+          }
+        } catch (e) {
+          if (mounted && generation == playbackGeneration) {
+            setState(() {
+              error = voiceError(e);
+              voiceMode = false;
+              if (e is PlatformException &&
+                  const {
+                    'language',
+                    'language_missing',
+                    'language_unsupported',
+                    'tts_unavailable',
+                  }.contains(e.code)) {
+                voiceSetupLanguage = language;
+              }
+            });
+            speechQueue.clear();
+          }
+          break;
+        }
+      }
+    } finally {
+      if (mounted && generation == playbackGeneration) {
+        speechDrain = null;
+        setState(() => speaking = false);
+      }
+    }
+  }
+
+  Future<void> interruptVoice() async {
+    if (!voiceMode || resumeAfterInterrupt) return;
+    final session = conversationGeneration;
+    final pending = working;
+    voiceInterrupted = pending;
+    resumeAfterInterrupt = pending;
+    cancelLiveSpeech();
+    final abort = replyAbort;
+    if (pending && abort != null && !abort.isCompleted) abort.complete();
+    await speech.stopSpeaking();
+    if (!mounted || session != conversationGeneration) return;
+    setState(() => speaking = false);
+    if (!pending && voiceMode && !locked && !awaitingReply) await dictate();
   }
 
   Future<void> playVoice(String text, {bool resume = false}) async {
@@ -469,10 +573,12 @@ class _ConversationState extends State<Conversation>
     int? project,
   }) {
     conversationGeneration++;
+    privateRevisions.clear();
     onHome = home;
     temporary = privateChat;
     temporaryGatewayBase = null;
     current = null;
+    activeAssistant = null;
     projectId = project;
     turns = [];
     attachment = null;
@@ -495,19 +601,28 @@ class _ConversationState extends State<Conversation>
     setState(() => resetConversation(home: true));
   }
 
-  void startChat({int? project, bool privateChat = false}) {
+  void startChat({
+    int? project,
+    bool privateChat = false,
+    AssistantProfile? assistant,
+  }) {
     closeDrawer();
     if (locked || unsavedReply != null || (storageFailed && !privateChat)) {
       return;
     }
     endVoiceMode();
-    setState(
-      () => resetConversation(
+    setState(() {
+      resetConversation(
         home: false,
         privateChat: privateChat,
         project: project,
-      ),
-    );
+      );
+      activeAssistant = assistant;
+      if (assistant != null && models.contains(assistant.model)) {
+        model = assistant.model;
+      }
+    });
+    if (assistant != null && !privateChat) Telemetry.event('assistant_started');
   }
 
   Future<void> openThread(Thread thread) async {
@@ -521,6 +636,7 @@ class _ConversationState extends State<Conversation>
       setState(() {
         resetConversation(home: false, project: thread.projectId);
         current = thread;
+        activeAssistant = thread.assistant;
         turns = items;
         model = thread.model;
       });
@@ -534,6 +650,87 @@ class _ConversationState extends State<Conversation>
   }
 
   /// Asks whether to attach a picture from the gallery or any file.
+  Future<void> previewOcr(Attachment file) async {
+    final text = utf8.decode(file.bytes, allowMalformed: true);
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(dialog.tr('النص المستخرج')),
+        content: SizedBox(
+          width: 500,
+          child: SingleChildScrollView(child: SelectableText(text)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: text));
+              if (dialog.mounted) Navigator.pop(dialog);
+            },
+            child: Text(dialog.tr('نسخ')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(dialog.tr('إغلاق')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> extractAttachmentText() async {
+    final file = attachment;
+    if (locked || file == null || (!file.isImage && !file.isPdf) || imaging) {
+      return;
+    }
+    if (model.isEmpty) {
+      await selectModel();
+      if (!mounted || model.isEmpty || attachment != file || locked) return;
+    }
+    endVoiceMode();
+    final abort = Completer<void>();
+    setState(() {
+      working = true;
+      replyAbort = abort;
+      error = null;
+      replyStatus = 'جارٍ استخراج النص (OCR)…';
+    });
+    try {
+      final text = await api.ocr(
+        model,
+        file,
+        abort: abort.future,
+        onStatus: (status) {
+          if (mounted && !abort.isCompleted) {
+            setState(() => replyStatus = status);
+          }
+        },
+      );
+      if (!mounted || abort.isCompleted) return;
+      setState(() => attachment = text);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('تم استخراج النص وإرفاقه.'))),
+      );
+    } on http.RequestAbortedException {
+      // Keep the original file when OCR is cancelled.
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => error = e is ChatError
+              ? e.message
+              : 'تعذّر استخراج النص. اختر نموذجاً يدعم الرؤية.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          working = false;
+          replyAbort = null;
+          replyStatus = null;
+        });
+      }
+    }
+  }
+
   Future<void> attach() async {
     final generation = conversationGeneration;
     final file = await showModalBottomSheet<bool>(
@@ -622,6 +819,7 @@ class _ConversationState extends State<Conversation>
       key.id,
       turn,
       projectId: projectId,
+      assistant: activeAssistant,
     );
     if (!mounted) return;
     setState(() {
@@ -759,6 +957,189 @@ class _ConversationState extends State<Conversation>
     );
   }
 
+  Future<void> openPromptLibrary({bool insert = false}) async {
+    if (locked) return;
+    endVoiceMode();
+    final generation = conversationGeneration;
+    try {
+      final store = await widget.history;
+      if (!mounted) return;
+      final text = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PromptLibraryPage(store, canInsert: insert),
+        ),
+      );
+      if (text != null &&
+          mounted &&
+          generation == conversationGeneration &&
+          !locked) {
+        final old = draft.text;
+        final next = old.isEmpty ? text : '$old\n$text';
+        draft.value = TextEditingValue(
+          text: next,
+          selection: TextSelection.collapsed(offset: next.length),
+        );
+      }
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذّر حفظ أو تحميل القوالب.');
+    }
+  }
+
+  ArtifactRevisionStore? revisionStore(int turn, int block) {
+    final chat = current?.id;
+    final generation = conversationGeneration;
+    if (chat == null && !temporary) return null;
+    final private = temporary;
+    void checkSession() {
+      if (!mounted || generation != conversationGeneration) {
+        throw const ChatError('تم إغلاق المحادثة.');
+      }
+    }
+
+    return ArtifactRevisionStore(
+      () async {
+        checkSession();
+        if (private) return [...?privateRevisions[(turn, block)]];
+        return (await widget.history).artifactVersions(chat!, turn, block);
+      },
+      (code) async {
+        checkSession();
+        if (private) {
+          final list = privateRevisions.putIfAbsent((turn, block), () => []);
+          final revision = ArtifactRevision(
+            (list.lastOrNull?.number ?? 1) + 1,
+            code,
+            DateTime.now().microsecondsSinceEpoch,
+          );
+          list.add(revision);
+          return revision;
+        }
+        return (await widget.history).saveArtifactVersion(
+          chat!,
+          turn,
+          block,
+          code,
+        );
+      },
+    );
+  }
+
+  Future<void> openAssistantSettings() async {
+    if (locked || widget.saveAssistantConfig == null) return;
+    endVoiceMode();
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AssistantSettingsPage(
+          config: widget.assistantConfig,
+          save: widget.saveAssistantConfig!,
+          client: widget.client,
+          models: models,
+        ),
+      ),
+    );
+  }
+
+  Future<void> branchAt(
+    int index, {
+    bool edit = false,
+    bool regenerate = false,
+  }) async {
+    if (locked ||
+        temporary ||
+        unsavedReply != null ||
+        current == null ||
+        index >= turns.length) {
+      return;
+    }
+    final source = current!;
+    final original = turns[index];
+    final count = edit || regenerate ? index : index + 1;
+    final prefix = turns.take(count).toList();
+    if (regenerate && prefix.lastOrNull?.role != 'user') return;
+    endVoiceMode();
+    setState(() => loading = true);
+    try {
+      final store = await widget.history;
+      final fork = await store.branch(source, count);
+      if (!mounted) return;
+      setState(() {
+        resetConversation(home: false, project: fork.projectId);
+        current = fork;
+        activeAssistant = fork.assistant;
+        model = fork.model;
+        turns = prefix;
+        threads = [fork, ...threads];
+        if (edit) {
+          draft.text = original.text;
+          attachment = original.attachment;
+        }
+        loading = false;
+      });
+      Telemetry.event('chat_branched');
+      scrollDown();
+      if (regenerate) await send();
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذّر إنشاء فرع المحادثة.');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<bool> approveMcp(McpServer server, String tool, Json args) async {
+    if (!mounted || replyAbort?.isCompleted == true) return false;
+    final encoded = const JsonEncoder.withIndent('  ').convert(args);
+    // Keep gateway credentials and server tokens out of tool-call arguments.
+    if (ring.keys.any(
+          (item) => item.secret.isNotEmpty && encoded.contains(item.secret),
+        ) ||
+        widget.assistantConfig.servers.any(
+          (item) => item.bearer.isNotEmpty && encoded.contains(item.bearer),
+        )) {
+      return false;
+    }
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(dialog.tr('السماح باستدعاء أداة MCP؟')),
+        content: SizedBox(
+          width: 500,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${server.name} · ${server.endpoint?.host ?? ""}'),
+                Text(tool, style: Theme.of(dialog).textTheme.titleMedium),
+                Text(
+                  dialog.tr(
+                    'ستُرسل البيانات التالية إلى الخادم وقد تنفذ الأداة إجراءً خارج التطبيق.',
+                  ),
+                ),
+                SelectableText(encoded),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(dialog.tr('إلغاء')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(dialog.tr('سماح')),
+          ),
+        ],
+      ),
+    );
+    final allowed =
+        approved == true && mounted && replyAbort?.isCompleted != true;
+    if (allowed) Telemetry.event('mcp_tool_used');
+    return allowed;
+  }
+
   Future<void> openSettings() async {
     closeDrawer();
     if (locked) return;
@@ -768,6 +1149,8 @@ class _ConversationState extends State<Conversation>
       MaterialPageRoute(
         builder: (_) => SettingsPage(
           openMemory: memorySettings,
+          openPrompts: openPromptLibrary,
+          openAssistantSettings: openAssistantSettings,
           openKeys: openKeys,
           openGateways: openGatewaySettings,
           openUsage: openUsage,
@@ -831,9 +1214,18 @@ class _ConversationState extends State<Conversation>
     }
   }
 
-  Future<ChatContext> replyContext() async {
+  Future<ChatContext> replyContext({
+    McpToolSet? mcp,
+    void Function()? onToolExecution,
+  }) async {
     if (temporary && activeProject == null) {
-      return const ChatContext(artifacts: true, temporary: true);
+      return ChatContext(
+        artifacts: true,
+        temporary: true,
+        productivity: true,
+        assistant: activeAssistant,
+        onToolExecution: onToolExecution,
+      );
     }
     final store = await widget.history;
     final active = activeProject;
@@ -850,6 +1242,10 @@ class _ConversationState extends State<Conversation>
       forget: enabled ? store.forget : null,
       artifacts: true,
       temporary: temporary,
+      productivity: true,
+      assistant: activeAssistant,
+      mcp: mcp,
+      onToolExecution: onToolExecution,
     );
   }
 
@@ -984,6 +1380,96 @@ class _ConversationState extends State<Conversation>
         false;
   }
 
+  Future<Turn> routedReply(Completer<void> abort, bool streaming) async {
+    McpToolSet? tools;
+    var toolStarted = false;
+    var emitted = false;
+    try {
+      final available = widget.assistantConfig.servers
+          .where((server) => server.enabled)
+          .toList();
+      if (!temporary && activeAssistant?.mcp != false && available.isNotEmpty) {
+        tools = McpToolSet(approveMcp);
+        if (mounted) setState(() => replyStatus = 'جارٍ اكتشاف أدوات MCP…');
+        await tools.connect(widget.client, available, abort: abort.future);
+        if (mounted && tools.failures.isNotEmpty) {
+          setState(() => replyStatus = 'تعذّر الاتصال ببعض خوادم MCP.');
+        }
+      }
+      final replySettings = await replyContext(
+        mcp: tools,
+        onToolExecution: () => toolStarted = true,
+      );
+      final candidates = routeModels(
+        model,
+        models,
+        turns,
+        smart: widget.assistantConfig.smartRouting,
+        fixed: activeAssistant?.model == model,
+        research: webMode == WebMode.research,
+      );
+      final selected = model;
+      final result = await tryModelRoutes(
+        candidates,
+        (candidate) async {
+          if (abort.isCompleted || voiceInterrupted) {
+            throw http.RequestAbortedException();
+          }
+          if (mounted && model != candidate) setState(() => model = candidate);
+          return api.reply(
+            candidate,
+            turns,
+            webMode: webMode,
+            context: replySettings,
+            streaming: streaming,
+            abort: abort.future,
+            onText: (text) {
+              if (text.isNotEmpty) emitted = true;
+              if (mounted && !abort.isCompleted) {
+                setState(() => streamedText = text);
+                scrollDown();
+                queueLiveSpeech(text);
+              }
+            },
+            onStatus: (status) {
+              if (mounted && !abort.isCompleted) {
+                setState(() => replyStatus = status);
+              }
+            },
+          );
+        },
+        canRetry: () =>
+            !abort.isCompleted && !voiceInterrupted && !emitted && !toolStarted,
+        onFallback: () {
+          if (!temporary) Telemetry.event('model_fallback');
+          if (mounted) {
+            setState(() => replyStatus = 'جارٍ التبديل إلى نموذج بديل…');
+          }
+        },
+      );
+      final notices = [
+        if (result.notice != null) result.notice!,
+        if (selected != model) 'النموذج المستخدم: $model',
+        if (tools?.failures.isNotEmpty == true) 'تعذّر الاتصال ببعض خوادم MCP.',
+      ];
+      if (notices.isEmpty) return result;
+      return Turn(
+        result.role,
+        result.text,
+        attachment: result.attachment,
+        input: result.input,
+        output: result.output,
+        sources: result.sources,
+        fileReferences: result.fileReferences,
+        notice: notices.join('\n'),
+        generatedFiles: result.generatedFiles,
+        codeRuns: result.codeRuns,
+      );
+    } finally {
+      if (tools != null) await tools.close();
+    }
+  }
+
   Future<void> send({bool streaming = true}) async {
     if (onHome || locked || (storageFailed && !temporary)) return;
     final generation = conversationGeneration;
@@ -1005,6 +1491,10 @@ class _ConversationState extends State<Conversation>
       return;
     }
     Turn? completedReply;
+    if (!temporary) Telemetry.event('chat_sent');
+    cancelLiveSpeech();
+    voiceInterrupted = false;
+    resumeAfterInterrupt = false;
     setState(() {
       working = true;
       error = null;
@@ -1025,6 +1515,29 @@ class _ConversationState extends State<Conversation>
         setState(() => listening = false);
       }
       if (!awaitingReply) {
+        final file = attachment;
+        if (file != null &&
+            (file.isImage || file.isPdf) &&
+            ocrRequest.hasMatch(draft.text)) {
+          final abort = Completer<void>();
+          setState(() {
+            replyAbort = abort;
+            replyStatus = 'جارٍ استخراج النص (OCR)…';
+          });
+          final transcript = await api.ocr(
+            model,
+            file,
+            abort: abort.future,
+            onStatus: (status) {
+              if (mounted && !abort.isCompleted) {
+                setState(() => replyStatus = status);
+              }
+            },
+          );
+          if (!mounted) return;
+          if (abort.isCompleted) throw http.RequestAbortedException();
+          setState(() => attachment = transcript);
+        }
         await append(Turn('user', draft.text.trim(), attachment: attachment));
         if (!mounted) return;
         setState(() {
@@ -1032,6 +1545,8 @@ class _ConversationState extends State<Conversation>
           attachment = null;
         });
       }
+      if (voiceInterrupted) throw http.RequestAbortedException();
+      if (voiceMode && !imaging) liveSpeech = SpeechStreamBuffer();
       final Turn reply;
       if (unsavedReply != null) {
         reply = unsavedReply!;
@@ -1040,27 +1555,10 @@ class _ConversationState extends State<Conversation>
       } else {
         final abort = Completer<void>();
         setState(() => replyAbort = abort);
-        reply = await api.reply(
-          model,
-          turns,
-          webMode: webMode,
-          context: await replyContext(),
-          streaming: streaming,
-          abort: abort.future,
-          onText: (text) {
-            if (mounted && !abort.isCompleted) {
-              setState(() => streamedText = text);
-              scrollDown();
-            }
-          },
-          onStatus: (status) {
-            if (mounted && !abort.isCompleted) {
-              setState(() => replyStatus = status);
-            }
-          },
-        );
+        reply = await routedReply(abort, streaming);
       }
       if (!mounted) return;
+      if (voiceInterrupted) throw http.RequestAbortedException();
       setState(() {
         streamedText = '';
         replyAbort = null;
@@ -1069,6 +1567,7 @@ class _ConversationState extends State<Conversation>
       await append(reply);
       unsavedReply = null;
       completedReply = reply;
+      if (!temporary) Telemetry.event('chat_completed');
     } on http.RequestAbortedException {
       if (mounted) {
         final partial = streamedText;
@@ -1076,13 +1575,15 @@ class _ConversationState extends State<Conversation>
           streamedText = '';
           replyAbort = null;
         });
-        if (partial.trim().isEmpty) {
+        if (partial.trim().isEmpty && (!voiceInterrupted || !awaitingReply)) {
           setState(() => error = 'تم إيقاف الرد. يمكنك إعادة طلبه.');
         } else {
           unsavedReply = Turn(
             'assistant',
             partial,
-            notice: 'تم إيقاف الرد قبل اكتماله.',
+            notice: voiceInterrupted
+                ? 'تمت مقاطعة الرد الصوتي.'
+                : 'تم إيقاف الرد قبل اكتماله.',
           );
           try {
             await append(unsavedReply!);
@@ -1093,6 +1594,7 @@ class _ConversationState extends State<Conversation>
         }
       }
     } catch (e) {
+      if (!temporary) Telemetry.event('chat_failed');
       if (mounted) {
         setState(
           () => error = e is ChatError
@@ -1110,11 +1612,39 @@ class _ConversationState extends State<Conversation>
         });
       }
     }
-    if (mounted &&
-        voiceMode &&
-        completedReply != null &&
-        completedReply.text.isNotEmpty) {
+    if (!mounted || generation != conversationGeneration) return;
+    if (resumeAfterInterrupt) {
+      resumeAfterInterrupt = false;
+      voiceInterrupted = false;
+      await speech.stopSpeaking();
+      if (mounted && voiceMode && !locked && !awaitingReply) {
+        setState(() => speaking = false);
+        await dictate();
+      }
+    } else if (voiceMode && completedReply != null && liveSpeech != null) {
+      final playback = playbackGeneration;
+      final text = spokenText(completedReply.text).isEmpty
+          ? context.tr('تم إعداد المحتوى.')
+          : completedReply.text;
+      queueLiveSpeech(text, complete: true);
+      await speechDrain;
+      if (mounted &&
+          generation == conversationGeneration &&
+          playback == playbackGeneration &&
+          voiceMode &&
+          !locked &&
+          !awaitingReply) {
+        liveSpeech = null;
+        await dictate();
+      }
+    } else if (voiceMode && completedReply != null) {
       unawaited(playVoice(completedReply.text, resume: true));
+    } else {
+      cancelLiveSpeech();
+      if (speaking) {
+        await speech.stopSpeaking();
+        if (mounted) setState(() => speaking = false);
+      }
     }
   }
 
@@ -1138,6 +1668,20 @@ class _ConversationState extends State<Conversation>
         icon: const Icon(Icons.visibility_off_outlined),
         label: Text(context.tr('محادثة مؤقتة · Incognito')),
       ),
+      if (widget.assistantConfig.assistants.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        Text(
+          context.tr('المساعدون المخصصون'),
+          style: theme.textTheme.titleMedium,
+        ),
+        for (final assistant in widget.assistantConfig.assistants)
+          ListTile(
+            leading: const Icon(Icons.smart_toy_outlined),
+            title: Text(assistant.name),
+            onTap: busy ? null : () => startChat(assistant: assistant),
+            trailing: const Icon(Icons.chat_bubble_outline),
+          ),
+      ],
       const SizedBox(height: 20),
       Row(
         children: [
@@ -1261,6 +1805,7 @@ class _ConversationState extends State<Conversation>
                       ? context.tr('محادثة مؤقتة')
                       : context.tr('محادثة مؤقتة · ${activeProject!.name}'))
                 : current?.title ??
+                      activeAssistant?.name ??
                       activeProject?.name ??
                       context.tr('محادثة جديدة'),
             maxLines: 1,
@@ -1304,6 +1849,13 @@ class _ConversationState extends State<Conversation>
                       child: Row(
                         spacing: 8,
                         children: [
+                          IconButton(
+                            tooltip: context.tr('مكتبة البرومبتات'),
+                            onPressed: busy
+                                ? null
+                                : () => openPromptLibrary(insert: true),
+                            icon: const Icon(Icons.bookmarks_outlined),
+                          ),
                           _Pill(
                             icon: Icons.key_rounded,
                             label: key.name,
@@ -1319,6 +1871,12 @@ class _ConversationState extends State<Conversation>
                                 : model,
                             onPressed: busy ? null : selectModel,
                           ),
+                          if (widget.assistantConfig.smartRouting && !imaging)
+                            _Pill(
+                              icon: Icons.alt_route,
+                              label: context.tr('توجيه ذكي'),
+                              onPressed: busy ? null : openAssistantSettings,
+                            ),
                           if (!imaging)
                             _Pill(
                               icon: Icons.language_rounded,
@@ -1514,9 +2072,33 @@ class _ConversationState extends State<Conversation>
                                   itemBuilder: (_, i) => i < turns.length
                                       ? _Bubble(
                                           turns[i],
+                                          key: ValueKey((
+                                            conversationGeneration,
+                                            i,
+                                          )),
+                                          revisionStore: (block) =>
+                                              revisionStore(i, block),
                                           onSpeak: busy
                                               ? null
                                               : () => playVoice(turns[i].text),
+                                          onBranch: busy || temporary
+                                              ? null
+                                              : () => branchAt(i),
+                                          onEdit:
+                                              busy ||
+                                                  temporary ||
+                                                  turns[i].role != 'user'
+                                              ? null
+                                              : () => branchAt(i, edit: true),
+                                          onRegenerate:
+                                              busy ||
+                                                  temporary ||
+                                                  turns[i].role != 'assistant'
+                                              ? null
+                                              : () => branchAt(
+                                                  i,
+                                                  regenerate: true,
+                                                ),
                                         )
                                       : _Bubble(
                                           Turn('assistant', streamedText),
@@ -1577,6 +2159,16 @@ class _ConversationState extends State<Conversation>
                                     ),
                                   ),
                                 ),
+                                if (voiceMode && (working || speaking))
+                                  IconButton(
+                                    tooltip: context.tr('مقاطعة والحديث'),
+                                    icon: const Icon(
+                                      Icons.record_voice_over_outlined,
+                                    ),
+                                    onPressed: resumeAfterInterrupt
+                                        ? null
+                                        : interruptVoice,
+                                  ),
                                 IconButton(
                                   tooltip: context.tr('إيقاف الصوت'),
                                   icon: const Icon(Icons.stop_circle_outlined),
@@ -1738,6 +2330,37 @@ class _ConversationState extends State<Conversation>
                                             ),
                                           ),
                                         ],
+                                      ),
+                                    ),
+                                  if (attachment case final file?
+                                      when file.name?.endsWith('.ocr.txt') ==
+                                          true)
+                                    TextButton.icon(
+                                      onPressed: locked
+                                          ? null
+                                          : () => previewOcr(file),
+                                      icon: const Icon(
+                                        Icons.visibility_outlined,
+                                      ),
+                                      label: Text(context.tr('النص المستخرج')),
+                                    ),
+                                  if (attachment case final file?
+                                      when (file.isImage || file.isPdf) &&
+                                          !imaging)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
+                                      child: TextButton.icon(
+                                        onPressed: locked
+                                            ? null
+                                            : extractAttachmentText,
+                                        icon: const Icon(
+                                          Icons.document_scanner_outlined,
+                                        ),
+                                        label: Text(
+                                          context.tr('استخراج النص (OCR)'),
+                                        ),
                                       ),
                                     ),
                                   Row(
@@ -1943,10 +2566,20 @@ class _Welcome extends StatelessWidget {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble(this.turn, {this.streaming = false, this.onSpeak});
+  const _Bubble(
+    this.turn, {
+    super.key,
+    this.streaming = false,
+    this.onSpeak,
+    this.onBranch,
+    this.onEdit,
+    this.onRegenerate,
+    this.revisionStore,
+  });
+  final ArtifactRevisionStore? Function(int)? revisionStore;
   final Turn turn;
   final bool streaming;
-  final VoidCallback? onSpeak;
+  final VoidCallback? onSpeak, onBranch, onEdit, onRegenerate;
   @override
   Widget build(BuildContext context) {
     final user = turn.role == 'user';
@@ -2041,7 +2674,13 @@ class _Bubble extends StatelessWidget {
                       turn.text,
                       style: const TextStyle(color: Colors.white, height: 1.45),
                     )
-                  : MarkdownView(turn.text, artifacts: !streaming),
+                  : MarkdownView(
+                      turn.text,
+                      artifacts: !streaming,
+                      revisionStore: revisionStore,
+                    ),
+            for (final run in turn.codeRuns) CodeRunView(run),
+            for (final file in turn.generatedFiles) GeneratedFileCard(file),
             if (turn.notice case final notice?)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -2127,7 +2766,11 @@ class _Bubble extends StatelessWidget {
                 ],
               ),
             if (!streaming &&
-                (!user || turn.input != null || turn.output != null))
+                (!user ||
+                    turn.input != null ||
+                    turn.output != null ||
+                    onBranch != null ||
+                    onEdit != null))
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Row(
@@ -2144,6 +2787,26 @@ class _Bubble extends StatelessWidget {
                             )
                           : const SizedBox.shrink(),
                     ),
+                    if (onBranch != null)
+                      IconButton(
+                        tooltip: context.tr('إنشاء فرع هنا'),
+                        onPressed: onBranch,
+                        icon: const Icon(Icons.call_split, size: 20),
+                        color: muted,
+                      ),
+                    if (onEdit != null)
+                      IconButton(
+                        tooltip: context.tr('تعديل الرسالة في فرع جديد'),
+                        onPressed: onEdit,
+                        icon: const Icon(Icons.edit_outlined, size: 20),
+                        color: muted,
+                      ),
+                    if (onRegenerate != null)
+                      IconButton(
+                        tooltip: context.tr('إعادة توليد الرد في فرع جديد'),
+                        onPressed: onRegenerate,
+                        icon: const Icon(Icons.refresh, size: 20),
+                      ),
                     if (!user && turn.text.isNotEmpty) ...[
                       if (onSpeak != null)
                         IconButton(

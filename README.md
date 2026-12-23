@@ -8,20 +8,20 @@
 
 Use your existing MWAPI API keys or connect another compatible gateway to chat with compatible AI models, generate images, search the web, work with files, and organize conversations from your phone or Mac. The app has Arabic (RTL) and English (LTR) interfaces and supports conversations in Arabic, English and other languages supported by your model.
 
-[English](#english) · [العربية](#العربية) · [Get an MWAPI API key](https://api.mwapi.dev/home) · [Sub2API](https://github.com/Wei-Shaw/sub2api) · [Releases](https://github.com/malloboany/mwapi_chat/releases)
+[English](#english) · [العربية](#العربية) · [Get an MWAPI API key](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B) · [Sub2API](https://github.com/Wei-Shaw/sub2api) · [Releases](https://github.com/malloboany/mwapi_chat/releases)
 
 ## English
 
 ### Built for MWAPI and Sub2API users
 
-[Sub2API](https://github.com/Wei-Shaw/sub2api) is an open-source AI API gateway that brings access to multiple AI providers together through a unified service. It manages API keys, upstream accounts, model routing, quotas and usage accounting. [MWAPI](https://api.mwapi.dev/home) is the hosted gateway built on Sub2API that this app connects to.
+[Sub2API](https://github.com/Wei-Shaw/sub2api) is an open-source AI API gateway that brings access to multiple AI providers together through a unified service. It manages API keys, upstream accounts, model routing, quotas and usage accounting. [MWAPI](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B) is the hosted gateway built on Sub2API that this app connects to.
 
 MWAPI Chat brings that gateway to a dedicated mobile and macOS interface. If you already use MWAPI with developer tools or other AI clients, you can reuse your existing MWAPI API key here and access the models and allowance associated with it. Chat and image requests use the same gateway and count against the corresponding account or key according to the service's configuration.
 
 | Component | Role |
 | --- | --- |
 | [Sub2API](https://github.com/Wei-Shaw/sub2api) | Upstream open-source gateway and API architecture |
-| [MWAPI](https://api.mwapi.dev/home) | Hosted service that provides API keys, access to models, balance and usage information |
+| [MWAPI](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B) | Hosted service that provides API keys, access to models, balance and usage information |
 | MWAPI Chat | Flutter client for everyday conversations, images, files, web research and AI workspaces |
 
 The default connection is MWAPI (`https://api.mwapi.dev/v1`). You can also use your own Sub2API deployment or another service that provides a compatible API by selecting its preset or entering a custom Base URL. Every saved key belongs to its own gateway and protocol. See [`lib/gateway.dart`](lib/gateway.dart) and [`lib/mwapi.dart`](lib/mwapi.dart) for configuration and request routing.
@@ -30,7 +30,7 @@ MWAPI Chat is an independently maintained client. For upstream gateway documenta
 
 ### Get started
 
-1. Visit the [MWAPI portal](https://api.mwapi.dev/home) and sign in or create an account.
+1. Create an account using the [MWAPI registration link](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B), or sign in if you already have one.
 2. Obtain an MWAPI API key from your account. If you already have a key for the models you want to use, you can reuse it.
 3. Check [GitHub Releases](https://github.com/malloboany/mwapi_chat/releases) for available app builds, or [build from source](#build-from-source).
 4. Open the app with MWAPI selected by default, give your key a recognizable name, and paste it into the setup screen.
@@ -44,7 +44,7 @@ Open **Gateway settings** in the sidebar, choose a saved connection or add a gat
 
 | Service | API Base URL | Chat protocol |
 | --- | --- | --- |
-| [MWAPI](https://api.mwapi.dev/home) (default) | `https://api.mwapi.dev/v1` | Sub2API automatic |
+| [MWAPI](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B) (default) | `https://api.mwapi.dev/v1` | Sub2API automatic |
 | [Self-hosted Sub2API](https://github.com/Wei-Shaw/sub2api) | Your HTTPS gateway URL | Sub2API automatic |
 | [OpenRouter](https://openrouter.ai/docs/quickstart) | `https://openrouter.ai/api/v1` | OpenAI Chat Completions |
 | [OpenAI](https://platform.openai.com/docs/api-reference/introduction) | `https://api.openai.com/v1` | OpenAI Chat Completions |
@@ -67,10 +67,19 @@ Each service requires its own key. The app keeps the gateway associated with the
 | Web search | Search and read public web pages with source links in replies |
 | Deep Research | Plan several research queries, read independent sources and synthesize a cited report |
 | File retrieval and analysis | Retrieve relevant document passages, analyze CSV/TSV and Excel tables, and inspect local references |
+| Code Interpreter | Run a bounded local Python subset over calculations and table data, inspect code and execution output |
+| Document Generation | Generate and download real Word, Excel, PowerPoint, PDF, CSV, text and Markdown files |
 | Memory | Save, edit and forget durable preferences used across chats |
 | Projects | Organize chats with shared instructions and reference files |
 | Voice | Dictate messages, read replies aloud and conduct turn-based voice conversations |
-| Artifacts | Preview interactive HTML, SVG and Markdown, inspect code and export files |
+| Advanced Artifacts | Edit, preview, export and keep multiple versions of HTML, SVG, Markdown and code |
+| OCR | Extract text from images and scanned PDF pages with a compatible vision model |
+| Prompt Library | Save, search and reuse templates with optional variables |
+| MCP | Discover and invoke approved remote Streamable HTTP MCP tools |
+| Custom Assistants | Reusable instructions, model preferences and MCP access |
+| Smart Model Routing | Select a suitable model and retry eligible gateway errors |
+| Conversation Branching | Fork, edit or regenerate while retaining the original conversation |
+| Firebase (Android) | Analytics, Crashlytics and FCM push notifications with a local configuration |
 | Usage and balance | Check wallet or quota information, request counts, token usage and costs |
 | Local history and privacy | Reopen or delete conversations and start temporary chats without saved history or memory |
 | Appearance | Arabic RTL and English LTR interfaces, language-aware message layout, light and dark themes |
@@ -125,12 +134,35 @@ The general file limit is 10 MB. Legacy `.xls` and `.doc`, PowerPoint, archives,
 - **Document retrieval (RAG).** Files attached to the current conversation and active project are indexed locally using Arabic/English keyword normalization and relevance ranking. Large text files use bounded excerpts with file, line, worksheet or PDF page references. The model can request additional excerpts using `search_files`. Models without tool support still receive automatic retrieval results. References used in replies are saved locally and expandable below the answer. PDF text extraction uses PDFKit on Apple platforms and the Android PDF text API on Android 15 or later, up to 300 pages and 500,000 text characters. Scanned PDFs and other cases requiring an original document use the compatible model's PDF input. OCR is a separate capability.
 - **Table analysis.** Upload a CSV, TSV or XLSX file to a conversation or project and ask for totals, averages, counts, grouping, min/max or an exact-value filter. Calculations run locally over parsed rows via `analyze_table`, with automatic numeric profiles available to models without tools. The first populated row is treated as headers. Blank and nonnumeric cells are reported separately. Excel uses cached formula values and recognizable date formats. Grouped results include up to 100 groups and report truncation when applicable. Ask for a chart or dashboard to generate an interactive HTML Artifact based on the calculated results.
 
+#### Code Interpreter and Document Generation
+
+- **Code Interpreter.** Ask a compatible model to calculate or analyze data with Python. The `run_code` tool runs a bounded Python-syntax subset in a separate Dart isolate. It supports numbers, strings, lists, indexing, assignments, comprehensions, conditional statements, loops, selected built-ins and selected `math` and `statistics` functions. For table questions, the model can select a local CSV/TSV/XLSX file and worksheet through its reference ID; up to 20,000 cells are supplied as `headers` and `rows`, with cell values as strings. Larger tables can still use `analyze_table`. Execution has no host filesystem, network, OS, package installation, arbitrary imports, user-defined functions or native Python libraries such as pandas. Limits include 12,000 code characters, 100,000 execution steps, a two-second execution budget (plus parsing and isolate overhead), bounded exact integers and output/collection/memory limits. Inspect the actual code, output and errors below the reply. A Run button on Python code blocks also enables manual execution, including on models without tool calling.
+- **Document Generation.** Ask for a downloadable Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`), PDF, CSV, TXT or Markdown file. The `create_document` tool creates the bytes on the device from structured content. Word supports sections, paragraphs and tables; Excel supports typed cells and multiple worksheets; PowerPoint supports titled slides with bullet points; PDF uses native Android and Apple text rendering, with a 40-page limit. The files contain no macros, external resource connections or active spreadsheet formulas. Strings are written as text in worksheets and formula-like CSV strings are escaped. Up to four files can be generated per reply, with a 5 MB limit per file and 10 MB combined. Models without tool calling can supply a structured `mwapi-document` block. Generated files are shown with a download/save action; code results and generated files are saved with regular chats, and discarded with temporary chats unless the user explicitly saves a file. Tool results returned to the model contain the filename and metadata rather than the generated binary.
+
+For example: ask the model “Use Python to calculate the mean and standard deviation of 12, 18, 25, 31 and 39. Then create an Excel workbook and a one-page Word report with the results.” Check the code execution card and download both files.
+
+#### Assistants, MCP, routing and branches
+
+- Open **Settings → Assistants, routing and MCP** to create named assistants with reusable instructions, an optional preferred model from the current catalog and an MCP access switch. Start an assistant from the home screen; its instructions are retained with the conversation.
+- Add a remote MCP server by its HTTPS Streamable HTTP endpoint and optional bearer token. The client negotiates the 2025-11-25, 2025-06-18 or 2025-03-26 handshake versions, discovers tools, and processes JSON or SSE replies. Test connection lists discovered tools. Up to four enabled servers and 40 tools are exposed per reply, with bounded response sizes. The app requests approval showing the destination and arguments before any model-initiated MCP call. Server results are treated as data, redirects are rejected, and bearer credentials are stored in platform secure storage. Temporary chats keep MCP disabled.
+- Enable smart model routing to heuristically rank the current key's catalog based on image/PDF and reasoning needs. Up to three models are attempted for eligible rate-limit or upstream service errors, only before output begins or a tool has executed. An explicit assistant model preference remains fixed, and the app never switches API keys or gateways automatically.
+- Use Branch from here, Edit message in new branch or Regenerate reply in new branch on a saved conversation bubble. The local branch copies the chosen prefix, project association, assistant instructions, attachments, generated files and relevant Artifact revisions in a transaction. The original remains available in history. Branching is available for saved conversations.
+
+#### Firebase on Android
+
+- Register the Android application ID `dev.mwapi.client.mwapi_chat` in Firebase and place the downloaded configuration at `android/app/google-services.json`. It is ignored by Git. The Google Services and Crashlytics Gradle plugins apply when the configuration exists; the Firebase BoM supplies Analytics, Crashlytics and Cloud Messaging. Source builds without the file can still run.
+- In the Firebase console activate Google Analytics for the project and view Crashlytics reports. In Settings → Firebase and notifications, check local configuration status, retry the notification permission, copy the FCM registration token for a Firebase console test message, send a local test notification and record a synthetic non-fatal exception and test Analytics event. Android 13+ requests notification permission on first configured launch. Cloud Messaging requires a compatible device with Google Play services. Notification payloads and data messages containing title/body can display via the app's notification channel.
+- Analytics uses app-owned feature events and automatic SDK metrics. Custom chat events are skipped in temporary chats. Dart error reporting sends only an exception category and function names; chat text, prompts, API keys, server credentials and FCM tokens are excluded from app-generated telemetry. The native Crashlytics SDK also reports native crashes. The Android JSON only configures Android; iOS/macOS Firebase setup requires their respective Apple configuration and platform integration.
+
 #### Memory, projects, voice and Artifacts
 
 - **Memory.** Enable or disable memory from the sidebar, and add, edit or forget entries. Supported models can also update memory at your request. Saved entries live in the app's local database and are included in regular chat context when memory is enabled. Manual management remains available for models without memory tool support.
 - **Projects.** Create projects with a name, shared instructions and up to eight reference files totaling 15 MB. Start or move conversations into a project to use those references in replies. Deleting a project removes its instructions and references and returns its conversations to the general list.
 - **Voice.** Use the microphone for dictation, edit the recognized text and send it. The headset starts a turn-based voice session using speech recognition, model replies and system text-to-speech. Settings → Voice and speech lets you choose Arabic or English for dictation, and automatic language detection, Arabic or English for reading replies aloud. These preferences are saved on the device. Availability depends on platform speech services, installed languages and microphone permissions. On Android, Settings → Voice and speech always offers shortcuts to text-to-speech settings, the voice-data installer, and [Google's speech engine on Google Play](https://play.google.com/store/apps/details?id=com.google.android.tts). The same controls are available in **Voice setup and language downloads** when a voice is unavailable. On Apple devices, manage system voices through device accessibility and speech settings. On Samsung, the manual path is Settings → General management → Text-to-speech → Preferred engine settings → Install voice data. Select Arabic, return to MWAPI Chat and tap the reply's speaker icon again.
-- **Artifacts.** Open generated HTML pages and Markdown documents from cards, or open an Artifact from a code block. Preview HTML, SVG and Markdown, view or copy the code, and save files. HTML previews run in an isolated WebView with local JavaScript and restrictions on network access, navigation and file access. Artifact content is retained with the conversation.
+- **Artifacts.** Open generated HTML pages and Markdown documents from cards, or open an Artifact from a code block. Preview HTML, SVG and Markdown, view or copy the code, and save files. HTML previews run in an isolated WebView with local JavaScript and restrictions on network access, navigation and file access. Artifact content is retained with the conversation. Edit the code directly, save a new version, switch between revisions, or restore an earlier revision as a new one. Temporary chat revisions remain in memory until the chat closes.
+- **Real-time voice.** In headset mode, complete sentences are read as streaming text arrives (or after a complete reply for non-streaming models). Tap Interrupt and speak to stop playback, cancel a pending reply and start a new spoken turn. Speech input and output use native STT/TTS and alternate to avoid microphone feedback.
+- **OCR.** Attach an image or PDF, then tap Extract text (OCR), or ask to extract text in your message. Readable PDF text layers are extracted locally when the platform supports them. Scanned PDFs are rendered to images (first six pages, up to 10 MB) and transcribed using the selected vision-capable model through your configured gateway; image OCR also uses that model. OCR may consume additional API requests and is converted to a text attachment for retrieval and follow-up questions.
+- **Prompt Library.** Open the bookmarks button in chat or Prompt Library in Settings. Create, edit, search and delete saved templates. Tap a template in chat to insert it into the draft, filling variables such as `{{topic}}` first. Templates are stored locally and are independent of chat history.
 
 #### Balance and usage
 
@@ -195,7 +227,7 @@ Tests use local mock responses. To try your account with the real service, enter
 ### Credits and references
 
 - [Sub2API](https://github.com/Wei-Shaw/sub2api) — the upstream gateway and the inspiration for the app's navy and teal visual identity. Its original logo asset is preserved in [`branding/sub2api-logo.svg`](branding/sub2api-logo.svg); the upstream project uses [LGPL-3.0](https://github.com/Wei-Shaw/sub2api/blob/main/LICENSE).
-- [MWAPI portal](https://api.mwapi.dev/home) — hosted service used by the app.
+- [MWAPI portal](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B) — hosted service used by the app.
 - [Sub2API usage implementation](https://github.com/Wei-Shaw/sub2api/blob/main/frontend/src/views/KeyUsageView.vue), [Sub2API image generation](https://github.com/Wei-Shaw/sub2api/blob/main/backend/internal/service/openai_images.go) and [Anthropic Messages vision format](https://platform.claude.com/docs/en/build-with-claude/vision).
 - App developer — [Mohammed Alloboany](https://www.linkedin.com/in/mohammed-alloboany/).
 
@@ -211,18 +243,18 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 
 استخدم مفاتيح MWAPI الموجودة لديك أو اتصل ببوابة أخرى متوافقة للدردشة مع نماذج الذكاء الاصطناعي، وتوليد الصور، والبحث في الإنترنت، والعمل على الملفات والمشاريع مباشرةً من الهاتف أو الماك. يدعم التطبيق واجهة عربية من اليمين إلى اليسار وواجهة إنجليزية من اليسار إلى اليمين والمحادثات بالعربية والإنجليزية وغيرها من اللغات التي يدعمها النموذج.
 
-[English](#english) · [الحصول على مفتاح MWAPI](https://api.mwapi.dev/home) · [مشروع Sub2API](https://github.com/Wei-Shaw/sub2api) · [إصدارات التطبيق](https://github.com/malloboany/mwapi_chat/releases)
+[English](#english) · [الحصول على مفتاح MWAPI](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B) · [مشروع Sub2API](https://github.com/Wei-Shaw/sub2api) · [إصدارات التطبيق](https://github.com/malloboany/mwapi_chat/releases)
 
 ### العلاقة مع MWAPI وSub2API
 
-مشروع [Sub2API](https://github.com/Wei-Shaw/sub2api) هو بوابة API مفتوحة المصدر تجمع الوصول إلى مزوّدي نماذج الذكاء الاصطناعي ضمن خدمة موحّدة. تدير البوابة مفاتيح API وحسابات المزوّدين وتوجيه طلبات النماذج والحصص واحتساب الاستخدام. أما [MWAPI](https://api.mwapi.dev/home) فهي خدمة البوابة المستضافة المبنية على Sub2API التي يتصل بها التطبيق.
+مشروع [Sub2API](https://github.com/Wei-Shaw/sub2api) هو بوابة API مفتوحة المصدر تجمع الوصول إلى مزوّدي نماذج الذكاء الاصطناعي ضمن خدمة موحّدة. تدير البوابة مفاتيح API وحسابات المزوّدين وتوجيه طلبات النماذج والحصص واحتساب الاستخدام. أما [MWAPI](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B) فهي خدمة البوابة المستضافة المبنية على Sub2API التي يتصل بها التطبيق.
 
 يوفر تطبيق محادثات MWAPI واجهة مخصصة للهاتف والماك للاستفادة اليومية من هذه الخدمة. إذا كنت تستخدم MWAPI بالفعل مع أدوات البرمجة أو تطبيقات الذكاء الاصطناعي الأخرى، يمكنك استخدام مفتاحك الحالي داخل التطبيق والوصول إلى النماذج والحصة المرتبطة به. تمر طلبات المحادثة وتوليد الصور عبر البوابة نفسها ويُحتسب استخدامها بحسب حسابك أو إعدادات مفتاحك في الخدمة.
 
 | المكوّن | دوره |
 | --- | --- |
 | [Sub2API](https://github.com/Wei-Shaw/sub2api) | البوابة مفتوحة المصدر والبنية البرمجية للـ API |
-| [MWAPI](https://api.mwapi.dev/home) | الخدمة المستضافة التي توفر المفاتيح والوصول إلى النماذج والرصيد وبيانات الاستخدام |
+| [MWAPI](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B) | الخدمة المستضافة التي توفر المفاتيح والوصول إلى النماذج والرصيد وبيانات الاستخدام |
 | محادثات MWAPI | تطبيق Flutter للمحادثات والصور والملفات والبحث ومساحات العمل |
 
 الاتصال الافتراضي هو MWAPI عبر `https://api.mwapi.dev/v1`. يمكنك الاتصال بخادم Sub2API الخاص بك أو بخدمة أخرى توفر API متوافقاً من خلال اختيار الخدمة الجاهزة أو كتابة عنوان Base URL مخصص. يرتبط كل مفتاح محفوظ ببوابته وبروتوكوله الخاص. راجع [`lib/gateway.dart`](lib/gateway.dart) و[`lib/mwapi.dart`](lib/mwapi.dart) لإعداد الاتصال وتوجيه الطلبات.
@@ -231,7 +263,7 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 
 ### ابدأ الاستخدام
 
-1. انتقل إلى [بوابة MWAPI](https://api.mwapi.dev/home) وسجّل الدخول أو أنشئ حساباً.
+1. أنشئ حساباً عبر [رابط التسجيل في MWAPI](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B)، أو سجّل الدخول إذا كان لديك حساب بالفعل.
 2. احصل على مفتاح MWAPI من حسابك. يمكنك استخدام مفتاحك الحالي إذا كان يسمح بالوصول إلى النماذج التي تريدها.
 3. راجع [إصدارات GitHub](https://github.com/malloboany/mwapi_chat/releases) لمعرفة النسخ المتاحة، أو [ابنِ التطبيق من الكود المصدري](#البناء-من-الكود-المصدري).
 4. افتح التطبيق مع تحديد MWAPI افتراضياً، واختر اسماً واضحاً لمفتاحك، ثم ألصقه في شاشة البداية.
@@ -245,7 +277,7 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 
 | الخدمة | عنوان API الأساسي | بروتوكول المحادثة |
 | --- | --- | --- |
-| [MWAPI](https://api.mwapi.dev/home) (افتراضي) | `https://api.mwapi.dev/v1` | Sub2API تلقائي |
+| [MWAPI](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B) (افتراضي) | `https://api.mwapi.dev/v1` | Sub2API تلقائي |
 | [Sub2API مستضاف ذاتياً](https://github.com/Wei-Shaw/sub2api) | عنوان بوابتك عبر HTTPS | Sub2API تلقائي |
 | [OpenRouter](https://openrouter.ai/docs/quickstart) | `https://openrouter.ai/api/v1` | OpenAI Chat Completions |
 | [OpenAI](https://platform.openai.com/docs/api-reference/introduction) | `https://api.openai.com/v1` | OpenAI Chat Completions |
@@ -268,10 +300,19 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 | البحث في الإنترنت | البحث وقراءة صفحات الويب العامة مع إرفاق روابط المصادر |
 | البحث المتعمّق | تخطيط عدة استعلامات وقراءة مصادر مستقلة وإعداد تقرير موثّق |
 | استرجاع الملفات وتحليلها | استرجاع المقاطع المناسبة من المستندات وتحليل CSV وTSV وExcel وعرض المراجع المحلية |
+| Code Interpreter | تنفيذ مجموعة محدودة من Python محلياً للحسابات وبيانات الجداول وعرض الكود والنتائج |
+| إنشاء الملفات | إنشاء وتنزيل ملفات Word وExcel وPowerPoint وPDF وCSV والنص وMarkdown |
 | الذاكرة | حفظ التفضيلات وتعديلها ونسيانها لاستخدامها عبر المحادثات |
 | المشاريع | تنظيم المحادثات ضمن مشاريع لها تعليمات وملفات مشتركة |
 | الصوت | إملاء الرسائل وقراءة الردود وإجراء محادثات صوتية بتبادل الأدوار |
-| Artifacts | معاينة HTML التفاعلي وSVG وMarkdown وعرض الكود وتصدير الملفات |
+| Advanced Artifacts | تعديل ومعاينة وتصدير HTML وSVG وMarkdown والكود وحفظ إصدارات متعددة |
+| OCR | استخراج النص من الصور وصفحات PDF الممسوحة بنموذج رؤية متوافق |
+| مكتبة البرومبتات | حفظ القوالب والبحث فيها وإعادة استخدامها مع متغيرات اختيارية |
+| MCP | اكتشاف أدوات MCP البعيدة واستدعاؤها بعد الموافقة |
+| المساعدون المخصصون | تعليمات ونموذج مفضل وإتاحة MCP قابلة لإعادة الاستخدام |
+| التوجيه الذكي | اختيار نموذج مناسب وإعادة المحاولة عند أخطاء البوابة المؤهلة |
+| فروع المحادثات | إنشاء فرع وتعديل الرسائل وإعادة التوليد مع الاحتفاظ بالأصل |
+| Firebase (Android) | Analytics وCrashlytics وإشعارات FCM مع ملف الإعداد المحلي |
 | الرصيد والاستخدام | مراجعة المحفظة والحصص والطلبات والرموز والتكاليف |
 | السجل المحلي والخصوصية | العودة إلى المحادثات أو حذفها وبدء محادثات مؤقتة دون حفظ السجل أو الذاكرة |
 | الشكل | واجهة عربية RTL وإنجليزية LTR واتجاه النص بحسب اللغة ووضع فاتح وداكن |
@@ -326,12 +367,35 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 - **استرجاع المستندات (RAG).** تُفهرس ملفات المحادثة الحالية والمشروع النشط محلياً باستخدام تطبيع الكلمات العربية والإنجليزية وترتيب المقاطع حسب الصلة. تُستخدم مقاطع محددة من الملفات النصية الكبيرة مع مراجع الملف والأسطر أو ورقة العمل أو صفحة PDF. يستطيع النموذج طلب مقاطع إضافية بأداة `search_files`، وتصل المقاطع المسترجعة تلقائياً إلى النماذج التي تفتقر إلى دعم الأدوات. تُحفظ المراجع مع الرد ويمكن توسيعها أسفله. يعتمد استخراج PDF على PDFKit في أجهزة Apple وعلى API النص في Android 15 فأحدث، حتى 300 صفحة و500 ألف محرف نصي. تستخدم المستندات الممسوحة ضوئياً والحالات التي تتطلب المستند الأصلي إمكانات PDF في النموذج المتوافق. يبقى OCR قدرة منفصلة.
 - **تحليل الجداول.** ارفع ملف CSV أو TSV أو XLSX للمحادثة أو المشروع واسأل عن المجاميع والمتوسطات والعدد والتجميع والحد الأدنى والأقصى أو التصفية بقيمة دقيقة. تجري الحسابات محلياً على الصفوف بأداة `analyze_table`، وتتاح الإحصاءات التلقائية للنماذج التي تفتقر إلى دعم الأدوات. يُعامل أول صف يحتوي على بيانات كرؤوس أعمدة، وتُحسب الخلايا الفارغة وغير الرقمية بصورة مستقلة. يستخدم Excel نتائج المعادلات المحفوظة وتنسيقات التاريخ المعروفة. تعرض نتائج التجميع حتى 100 مجموعة وتشير إلى الاختصار عند حدوثه. اطلب مخططاً أو لوحة معلومات لتوليد Artifact تفاعلي اعتماداً على النتائج المحسوبة.
 
+#### Code Interpreter وإنشاء الملفات
+
+- **Code Interpreter.** اطلب من نموذج متوافق إجراء حسابات أو تحليل بيانات باستخدام Python. تنفذ أداة `run_code` مجموعة محدودة من صيغة Python داخل Dart isolate منفصل. تشمل الأرقام والنصوص والقوائم والفهرسة والمتغيرات واستيعاب القوائم والشروط والحلقات ودوال مختارة من الدوال الأساسية و`math` و`statistics`. يستطيع النموذج اختيار جدول CSV أو TSV أو XLSX محلي وورقة عمل عبر معرّف الملف، وتُقدّم حتى 20 ألف خلية ضمن المتغيرين `headers` و`rows` كقيم نصية. تستخدم الجداول الأكبر أداة `analyze_table`. التنفيذ معزول عن ملفات الجهاز والشبكة والنظام وتثبيت الحزم والاستيرادات غير المدعومة والدوال المعرّفة من المستخدم والمكتبات الأصلية مثل pandas. تشمل الحدود 12 ألف محرف من الكود و100 ألف خطوة وميزانية تنفيذ ثانيتين إضافة إلى وقت التحليل وبدء isolate، والحدود العددية وحدود المخرجات والقوائم والذاكرة. يظهر الكود المنفّذ والمخرجات والأخطاء أسفل الرد. يسمح زر تنفيذ الكود في كتل Python بالتشغيل اليدوي حتى مع النماذج غير الداعمة لاستدعاء الأدوات.
+- **Document Generation.** اطلب ملف Word (`.docx`) أو Excel (`.xlsx`) أو PowerPoint (`.pptx`) أو PDF أو CSV أو TXT أو Markdown قابلاً للتنزيل. تنشئ أداة `create_document` الملف على الجهاز من محتوى منظم. يدعم Word الأقسام والفقرات والجداول، وExcel الخلايا ذات الأنواع وأوراق العمل المتعددة، وPowerPoint شرائح بعناوين ونقاط، ويستخدم PDF محرك النصوص الأصلي في Android وأجهزة Apple حتى 40 صفحة. لا تتضمن الملفات ماكرو أو اتصالات بمصادر خارجية أو معادلات جداول نشطة. تُكتب النصوص كنص في Excel وتُؤمّن نصوص CSV الشبيهة بالمعادلات. يمكن إنشاء أربعة ملفات لكل رد بحد 5 ميغابايت للملف و10 ميغابايت بمجموعها. يمكن للنماذج غير الداعمة للأدوات إرجاع كتلة `mwapi-document` منظمة. تظهر الملفات مع زر التنزيل والحفظ، وتُحفظ نتائج الكود والملفات مع المحادثات العادية وتُزال مع المحادثات المؤقتة إلا إذا حفظ المستخدم ملفاً صراحة. يرى النموذج اسم الملف وبياناته الوصفية ضمن نتائج الأدوات.
+
+مثال: اطلب «احسب باستخدام Python المتوسط والانحراف المعياري للأرقام 12 و18 و25 و31 و39، ثم أنشئ ملف Excel وتقرير Word من صفحة واحدة بالنتائج». تحقق من بطاقة تنفيذ الكود ونزّل الملفين.
+
+#### المساعدون والتوجيه وMCP والفروع
+
+- افتح **الإعدادات ← المساعدون والتوجيه وMCP** لإنشاء مساعدين بأسماء وتعليمات قابلة لإعادة الاستخدام ونموذج مفضل اختياري من قائمة المفتاح الحالي وخيار إتاحة MCP. ابدأ محادثة مع المساعد من الرئيسية؛ تُحفظ تعليماته مع المحادثة.
+- أضف خادم MCP بعيداً بعنوان HTTPS يدعم Streamable HTTP ورمز Bearer اختياري. يتفاوض التطبيق مع إصدارات المصافحة 2025-11-25 و2025-06-18 و2025-03-26، ويكتشف الأدوات ويعالج ردود JSON وSSE. يعرض اختبار الاتصال الأدوات المكتشفة. تتاح حتى أربعة خوادم مفعلة و40 أداة لكل رد ضمن حدود لحجم الرد. يطلب التطبيق موافقتك ويعرض الوجهة والوسائط قبل تنفيذ استدعاء MCP بواسطة النموذج. تُعامل نتائج الخادم كبيانات، وتُرفض التحويلات، وتُحفظ رموز Bearer في التخزين الآمن للنظام. يبقى MCP معطلاً في المحادثات المؤقتة.
+- فعّل التوجيه الذكي لترتيب نماذج المفتاح الحالي وفق مؤشرات الرؤية وملفات PDF والاستدلال. يُجرّب حتى ثلاثة نماذج عند أخطاء الحصص أو الخدمة المؤهلة، قبل بدء الرد أو تنفيذ أي أداة فقط. يبقى نموذج المساعد المفضل المحدد ثابتاً، ولا يبدّل التطبيق المفتاح أو البوابة تلقائياً.
+- استخدم إنشاء فرع هنا أو تعديل الرسالة في فرع جديد أو إعادة توليد الرد في فرع جديد من فقاعات المحادثات المحفوظة. ينسخ الفرع محلياً الجزء المحدد والمشروع وتعليمات المساعد والمرفقات والملفات المنشأة وإصدارات الـArtifacts ذات الصلة بمعاملة واحدة. تبقى المحادثة الأصلية في السجل. تتاح الفروع للمحادثات المحفوظة.
+
+#### Firebase على Android
+
+- سجّل معرّف تطبيق Android `dev.mwapi.client.mwapi_chat` في Firebase وضع ملف الإعداد المنزّل في `android/app/google-services.json`، وهو مستثنى من Git. تُطبّق إضافتا Google Services وCrashlytics عند وجود الملف، ويحدد Firebase BoM مكتبات Analytics وCrashlytics وCloud Messaging المتوافقة. يمكن بناء التطبيق وتشغيله دون ملف الإعداد.
+- فعّل Google Analytics للمشروع من لوحة Firebase واستعرض تقارير Crashlytics. من الإعدادات ← Firebase والإشعارات تحقّق من حالة التهيئة على الجهاز، وفعّل إذن الإشعارات، وانسخ رمز تسجيل FCM لاختبار رسالة من لوحة Firebase، واختبر إشعاراً محلياً وسجّل حدث Analytics وخطأ غير قاتل تجريبيين. يطلب Android 13 فأحدث إذن الإشعارات عند أول تشغيل مهيأ. تتطلب خدمة Cloud Messaging جهازاً متوافقاً مع خدمات Google Play. يمكن عرض رسائل الإشعار ورسائل البيانات المحتوية على عنوان ونص عبر قناة إشعارات التطبيق.
+- تستخدم Analytics أحداث التطبيق المحددة ومؤشرات SDK التلقائية. تُتخطى أحداث المحادثة المخصصة في الوضع المؤقت. يرسل الإبلاغ عن أخطاء Dart فئة الخطأ وأسماء الدوال فقط؛ تُستثنى نصوص المحادثة والبرومبتات ومفاتيح API ورموز الخوادم وFCM من القياس الذي ينشئه التطبيق. كما يبلّغ SDK الخاص بـCrashlytics عن الأعطال الأصلية. يُهيّئ ملف JSON تطبيق Android فقط؛ تتطلب أجهزة Apple إعداداتها وتكاملاً خاصاً بمنصاتها.
+
 #### الذاكرة والمشاريع والصوت والـ Artifacts
 
 - **الذاكرة.** فعّلها أو عطّلها من القائمة الجانبية، وأضف المعلومات أو عدّلها أو انسها. يمكن للنماذج الداعمة للأدوات تحديث الذاكرة بطلبك. تُحفظ المعلومات في قاعدة بيانات التطبيق المحلية وتُرسل ضمن سياق المحادثات العادية عند تفعيلها. تبقى الإدارة اليدوية متاحة للنماذج التي لا تدعم أدوات الذاكرة.
 - **المشاريع.** أنشئ مشروعاً باسم وتعليمات مشتركة وما يصل إلى ثمانية ملفات مرجعية بمجموع 15 ميغابايت. ابدأ أو انقل المحادثات إلى المشروع للاستفادة من المراجع. حذف المشروع يزيل تعليماته ومراجعه ويعيد محادثاته إلى القائمة العامة.
 - **الصوت.** استخدم زر الميكروفون لإملاء الرسالة وتحريرها قبل إرسالها. تبدأ سماعة الرأس محادثة صوتية بتبادل الأدوار عبر التعرّف على الكلام وإرسال الطلب وقراءة الرد بخدمات النظام. من الإعدادات ← الصوت والنطق اختر العربية أو الإنجليزية للإملاء، والتحديد التلقائي أو العربية أو الإنجليزية لقراءة الردود. تُحفظ هذه التفضيلات على الجهاز. تتحدد الإتاحة بخدمات النظام واللغات المثبتة وإذن الميكروفون. على Android، تظهر ضمن الإعدادات ← الصوت والنطق اختصارات دائمة إلى إعدادات النطق وتثبيت بيانات الصوت و[محرك Google على متجر Google Play](https://play.google.com/store/apps/details?id=com.google.android.tts). تتوفر الخيارات نفسها من **إعداد الصوت وتحميل اللغة** عند تعذّر القراءة. على أجهزة Apple تُدار أصوات النظام من إعدادات تسهيلات الاستخدام والصوت. على Samsung يمكنك أيضاً الانتقال إلى الإعدادات ← الإدارة العامة ← تحويل النص إلى كلام ← إعدادات المحرك المفضل ← تثبيت بيانات الصوت. اختر العربية ثم عد إلى التطبيق واضغط أيقونة قراءة الرد مجدداً.
-- **Artifacts.** افتح صفحات HTML التفاعلية ومستندات Markdown من البطاقات، أو افتح Artifact من الكود. تتيح الشاشة معاينة HTML وSVG وMarkdown وعرض الكود ونسخه وحفظ الملفات. تعمل معاينة HTML في WebView معزول مع JavaScript محلي وقيود على طلبات الشبكة والتنقل والملفات. يُحفظ المحتوى مع المحادثات العادية.
+- **Artifacts.** افتح صفحات HTML التفاعلية ومستندات Markdown من البطاقات، أو افتح Artifact من الكود. تتيح الشاشة معاينة HTML وSVG وMarkdown وعرض الكود ونسخه وحفظ الملفات. تعمل معاينة HTML في WebView معزول مع JavaScript محلي وقيود على طلبات الشبكة والتنقل والملفات. يُحفظ المحتوى مع المحادثات العادية. عدّل الكود مباشرة واحفظ إصداراً جديداً أو تنقّل بين الإصدارات واستعد إصداراً سابقاً كإصدار جديد. تبقى إصدارات المحادثة المؤقتة في الذاكرة حتى إغلاقها.
+- **الصوت المباشر.** في وضع سماعة الرأس تُقرأ الجمل المكتملة عند وصول النص المتدفق، أو بعد اكتمال الرد للنماذج غير المتدفقة. اضغط مقاطعة والحديث لإيقاف القراءة وإلغاء الرد الجاري وبدء دور صوتي جديد. يعتمد الإدخال والإخراج الصوتي على خدمات النظام ويتبادلان الأدوار لتجنب صدى الميكروفون.
+- **OCR.** أرفق صورة أو PDF واضغط استخراج النص (OCR)، أو اطلب استخراج النص في الرسالة. تُستخرج طبقة النص القابلة للقراءة محلياً عندما يدعمها النظام. تُحوّل صفحات PDF الممسوحة إلى صور (أول ست صفحات، حتى 10 ميغابايت) وتُقرأ بنموذج الرؤية المحدد عبر بوابتك، ويستخدم OCR للصور النموذج نفسه. قد يستهلك OCR طلبات API إضافية ويتحول الناتج إلى مرفق نصي للاسترجاع والأسئلة اللاحقة.
+- **مكتبة البرومبتات.** افتح زر الإشارات المرجعية في المحادثة أو المكتبة من الإعدادات. أنشئ القوالب وعدّلها وابحث فيها واحذفها. اضغط قالباً من المحادثة لإدراجه في المسودة بعد تعبئة متغيراته مثل `{{topic}}`. تُحفظ القوالب محلياً وبشكل مستقل عن سجل المحادثات.
 
 #### الرصيد والاستخدام
 
@@ -412,7 +476,7 @@ flutter test
 ### المصادر والشكر
 
 - [Sub2API](https://github.com/Wei-Shaw/sub2api) — البوابة الأصلية ومصدر الهوية البصرية الكحلية والتركواز للتطبيق. الشعار الأصلي محفوظ في [`branding/sub2api-logo.svg`](branding/sub2api-logo.svg)، والمشروع الأصلي مرخّص بـ [LGPL-3.0](https://github.com/Wei-Shaw/sub2api/blob/main/LICENSE).
-- [بوابة MWAPI](https://api.mwapi.dev/home) — الخدمة المستضافة التي يستخدمها التطبيق.
+- [بوابة MWAPI](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B) — الخدمة المستضافة التي يستخدمها التطبيق.
 - [آلية الاستخدام في Sub2API](https://github.com/Wei-Shaw/sub2api/blob/main/frontend/src/views/KeyUsageView.vue) و[توليد الصور في Sub2API](https://github.com/Wei-Shaw/sub2api/blob/main/backend/internal/service/openai_images.go) و[تنسيق الصور في Anthropic Messages](https://platform.claude.com/docs/en/build-with-claude/vision).
 - مطوّر التطبيق — [m.alloboany](https://www.linkedin.com/in/mohammed-alloboany/).
 

@@ -4,7 +4,15 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextPaint
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -19,6 +27,7 @@ import android.speech.tts.UtteranceProgressListener
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
 
@@ -38,6 +47,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        FirebaseBridge(this, flutterEngine.dartExecutor.binaryMessenger).register()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mwapi/app").setMethodCallHandler { call, result ->
             if (call.method != "version") {
                 result.notImplemented()
@@ -49,17 +59,41 @@ class MainActivity : FlutterActivity() {
             }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mwapi/files").setMethodCallHandler { call, result ->
-            if (call.method != "extractPdfText") {
-                result.notImplemented()
-            } else if (Build.VERSION.SDK_INT < 35) {
-                result.success(null)
-            } else {
-                val bytes = call.arguments as? ByteArray
-                if (bytes == null || bytes.size > 10 * 1024 * 1024) result.success(null)
-                else Thread {
-                    val text = extractPdfText(bytes)
-                    runOnUiThread { result.success(text) }
-                }.start()
+            when (call.method) {
+                "extractPdfText" -> {
+                    val bytes = call.arguments as? ByteArray
+                    if (Build.VERSION.SDK_INT < 35 || bytes == null || bytes.size > 10 * 1024 * 1024) {
+                        result.success(null)
+                    } else Thread {
+                        val text = extractPdfText(bytes)
+                        runOnUiThread { result.success(text) }
+                    }.start()
+                }
+                "renderOcrPages" -> {
+                    val bytes = call.arguments as? ByteArray
+                    if (bytes == null || bytes.size > 10 * 1024 * 1024) result.success(null)
+                    else Thread {
+                        val pages = renderOcrPages(bytes)
+                        runOnUiThread { result.success(pages) }
+                    }.start()
+                }
+                "generatePdf" -> {
+                    val blocks = (call.arguments as? List<*>)?.mapNotNull { item ->
+                        val map = item as? Map<*, *> ?: return@mapNotNull null
+                        val text = map["text"] as? String ?: return@mapNotNull null
+                        Pair(text, map["heading"] == true)
+                    }
+                    if (blocks.isNullOrEmpty() || blocks.sumOf { it.first.length } > 160000) {
+                        result.error("pdf", "Invalid document content.", null)
+                    } else Thread {
+                        val bytes = generatePdf(blocks)
+                        runOnUiThread {
+                            if (bytes == null) result.error("pdf", "PDF generation failed or exceeded its limits.", null)
+                            else result.success(bytes)
+                        }
+                    }.start()
+                }
+                else -> result.notImplemented()
             }
         }
         voice = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mwapi/voice")
@@ -80,6 +114,95 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun generatePdf(blocks: List<Pair<String, Boolean>>): ByteArray? {
+        val width = 595
+        val height = 842
+        val margin = 42f
+        val bottom = height - margin
+        val document = PdfDocument()
+        var pageNumber = 0
+        var page = document.startPage(PdfDocument.PageInfo.Builder(width, height, ++pageNumber).create())
+        var y = margin
+        fun nextPage() {
+            document.finishPage(page)
+            if (pageNumber >= 40) throw IllegalArgumentException("Page limit")
+            page = document.startPage(PdfDocument.PageInfo.Builder(width, height, ++pageNumber).create())
+            y = margin
+        }
+        return try {
+            for ((text, heading) in blocks) {
+                if (text.isEmpty()) { y += 9; continue }
+                val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = if (heading) Color.rgb(15, 118, 110) else Color.rgb(15, 23, 42)
+                    textSize = if (heading) 19f else 12f
+                    typeface = Typeface.create("sans-serif", if (heading) Typeface.BOLD else Typeface.NORMAL)
+                }
+                val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, (width - 2 * margin).toInt())
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                    .setIncludePad(false)
+                    .setLineSpacing(3f, 1f)
+                    .build()
+                var first = 0
+                while (first < layout.lineCount) {
+                    val firstTop = layout.getLineTop(first)
+                    var last = first
+                    while (last < layout.lineCount && y + layout.getLineBottom(last) - firstTop <= bottom) last++
+                    if (last == first) { nextPage(); continue }
+                    val segmentHeight = layout.getLineBottom(last - 1) - firstTop
+                    val canvas = page.canvas
+                    canvas.save()
+                    canvas.clipRect(margin, y, width - margin, y + segmentHeight)
+                    canvas.translate(margin, y - firstTop)
+                    layout.draw(canvas)
+                    canvas.restore()
+                    y += segmentHeight
+                    first = last
+                    if (first < layout.lineCount) nextPage()
+                }
+                y += if (heading) 10f else 8f
+            }
+            document.finishPage(page)
+            ByteArrayOutputStream().use { out ->
+                document.writeTo(out)
+                out.toByteArray().takeIf { it.size <= 5 * 1024 * 1024 }
+            }
+        } catch (_: Exception) { null }
+        finally { try { document.close() } catch (_: Exception) {} }
+    }
+
+    private fun renderOcrPages(bytes: ByteArray): Map<String, Any>? {
+        val file = try { File.createTempFile("mwapi-ocr-", ".pdf", cacheDir) } catch (_: Exception) { return null }
+        return try {
+            file.writeBytes(bytes)
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                PdfRenderer(descriptor).use { renderer ->
+                    val pages = mutableListOf<ByteArray>()
+                    for (index in 0 until minOf(renderer.pageCount, 6)) {
+                        renderer.openPage(index).use { page ->
+                            val scale = 1700f / maxOf(page.width, page.height)
+                            val bitmap = Bitmap.createBitmap(
+                                maxOf(1, (page.width * scale).toInt()),
+                                maxOf(1, (page.height * scale).toInt()),
+                                Bitmap.Config.ARGB_8888
+                            )
+                            try {
+                                bitmap.eraseColor(Color.WHITE)
+                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                ByteArrayOutputStream().use { output ->
+                                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)) throw IllegalStateException("JPEG encoding failed")
+                                    pages.add(output.toByteArray())
+                                }
+                            } finally { bitmap.recycle() }
+                        }
+                    }
+                    mapOf("pages" to pages, "total" to renderer.pageCount)
+                }
+            }
+        } catch (_: Exception) { null }
+        finally { file.delete() }
     }
 
     private fun extractPdfText(bytes: ByteArray): Map<String, Any>? {

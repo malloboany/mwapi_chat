@@ -1,10 +1,14 @@
 import AVFoundation
 import PDFKit
+import CoreText
+import CoreGraphics
 import Speech
 #if os(iOS)
 import Flutter
+import UIKit
 #else
 import FlutterMacOS
+import AppKit
 #endif
 
 // Flutter handlers and delegate state are confined to the main thread.
@@ -36,13 +40,39 @@ final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Senda
       result(build.isEmpty ? version : "\(version) (\(build))")
     }
     files.setMethodCallHandler { call, result in
-      guard call.method == "extractPdfText" else { result(FlutterMethodNotImplemented); return }
-      guard let bytes = call.arguments as? FlutterStandardTypedData, bytes.data.count <= 10 * 1024 * 1024 else { result(nil); return }
-      let data = bytes.data
-      DispatchQueue.global(qos: .userInitiated).async {
-        let response = Self.extractPdfText(data)
-        DispatchQueue.main.async { result(response) }
-      }
+      if call.method == "generatePdf" {
+        guard let raw = call.arguments as? [[String: Any]] else {
+          result(FlutterError(code: "pdf", message: "Invalid document content.", details: nil)); return
+        }
+        let blocks = raw.compactMap { block -> PDFBlock? in
+          guard let text = block["text"] as? String else { return nil }
+          return PDFBlock(text: text, heading: block["heading"] as? Bool ?? false)
+        }
+        guard !blocks.isEmpty, blocks.reduce(0, { $0 + $1.text.utf16.count }) <= 160_000 else {
+          result(FlutterError(code: "pdf", message: "Invalid document content.", details: nil)); return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+          let data = Self.generatePdf(blocks)
+          DispatchQueue.main.async {
+            if let data { result(FlutterStandardTypedData(bytes: data)) }
+            else { result(FlutterError(code: "pdf", message: "PDF generation failed or exceeded its limits.", details: nil)) }
+          }
+        }
+      } else if call.method == "renderOcrPages" {
+        guard let bytes = call.arguments as? FlutterStandardTypedData, bytes.data.count <= 10 * 1024 * 1024 else { result(nil); return }
+        let data = bytes.data
+        DispatchQueue.global(qos: .userInitiated).async {
+          let response = Self.renderOcrPages(data)
+          DispatchQueue.main.async { result(response) }
+        }
+      } else if call.method == "extractPdfText" {
+        guard let bytes = call.arguments as? FlutterStandardTypedData, bytes.data.count <= 10 * 1024 * 1024 else { result(nil); return }
+        let data = bytes.data
+        DispatchQueue.global(qos: .userInitiated).async {
+          let response = Self.extractPdfText(data)
+          DispatchQueue.main.async { result(response) }
+        }
+      } else { result(FlutterMethodNotImplemented) }
     }
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else { result(FlutterMethodNotImplemented); return }
@@ -58,6 +88,66 @@ final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Senda
       default: result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  private struct PDFBlock: Sendable {
+    let text: String
+    let heading: Bool
+  }
+
+  private static func generatePdf(_ blocks: [PDFBlock]) -> Data? {
+    let attributed = NSMutableAttributedString(string: "")
+    for block in blocks {
+      let font = CTFontCreateWithName((block.heading ? "HelveticaNeue-Bold" : "HelveticaNeue") as CFString, block.heading ? 19 : 12, nil)
+      let color = block.heading ? CGColor(red: 0.06, green: 0.46, blue: 0.43, alpha: 1) : CGColor(red: 0.06, green: 0.09, blue: 0.16, alpha: 1)
+      attributed.append(NSAttributedString(string: block.text + "\n\n", attributes: [
+        NSAttributedString.Key(kCTFontAttributeName as String): font,
+        NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
+      ]))
+    }
+    let data = NSMutableData()
+    var page = CGRect(x: 0, y: 0, width: 595, height: 842)
+    guard let consumer = CGDataConsumer(data: data as CFMutableData),
+          let pdf = CGContext(consumer: consumer, mediaBox: &page, nil) else { return nil }
+    let framesetter = CTFramesetterCreateWithAttributedString(attributed as CFAttributedString)
+    let path = CGPath(rect: page.insetBy(dx: 42, dy: 42), transform: nil)
+    var offset = 0
+    var pages = 0
+    while offset < attributed.length && pages < 40 {
+      let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: offset, length: 0), path, nil)
+      let visible = CTFrameGetVisibleStringRange(frame)
+      guard visible.length > 0 else { pdf.closePDF(); return nil }
+      pdf.beginPDFPage(nil)
+      pdf.textMatrix = .identity
+      CTFrameDraw(frame, pdf)
+      pdf.endPDFPage()
+      offset += visible.length
+      pages += 1
+    }
+    pdf.closePDF()
+    guard offset == attributed.length, data.length <= 5 * 1024 * 1024 else { return nil }
+    return data as Data
+  }
+
+  private static func renderOcrPages(_ data: Data) -> [String: Any]? {
+    guard let document = PDFDocument(data: data), !document.isLocked else { return nil }
+    var pages: [FlutterStandardTypedData] = []
+    for index in 0..<min(document.pageCount, 6) {
+      guard let page = document.page(at: index) else { return nil }
+      let bounds = page.bounds(for: .mediaBox)
+      guard bounds.width > 0, bounds.height > 0 else { return nil }
+      let scale = 1700 / max(bounds.width, bounds.height)
+      let size = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
+      let image = page.thumbnail(of: size, for: .mediaBox)
+      #if os(iOS)
+      guard let jpeg = image.jpegData(compressionQuality: 0.88) else { return nil }
+      #else
+      guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+            let jpeg = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.88]) else { return nil }
+      #endif
+      pages.append(FlutterStandardTypedData(bytes: jpeg))
+    }
+    return ["pages": pages, "total": document.pageCount]
   }
 
   private static func extractPdfText(_ data: Data) -> [String: Any]? {

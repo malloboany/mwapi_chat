@@ -117,3 +117,69 @@ List<String> speechChunks(String text) {
   if (remaining.isNotEmpty) chunks.add(remaining);
   return chunks;
 }
+
+/// Receives cumulative streaming text and releases complete sentences only.
+class SpeechStreamBuffer {
+  int _offset = 0;
+  String _previous = '';
+  bool _inCode = false;
+
+  List<String> update(String text, {bool complete = false}) {
+    if (complete &&
+        text.trimRight() == _previous.trimRight() &&
+        text.length < _previous.length) {
+      text = _previous;
+    }
+    if (!text.startsWith(_previous)) {
+      _offset = 0;
+      _inCode = false;
+    }
+    _previous = text;
+    final result = <String>[];
+    var start = _offset;
+    var cursor = _offset;
+    while (cursor < text.length) {
+      if (text.startsWith('```', cursor) || text.startsWith('~~~', cursor)) {
+        if (!_inCode) {
+          final prose = spokenText(text.substring(start, cursor));
+          if (prose.isNotEmpty) result.add(prose);
+        }
+        _inCode = !_inCode;
+        cursor += 3;
+        if (!_inCode) {
+          // Skip the remainder of the closing fence's line.
+          final newline = text.indexOf('\n', cursor);
+          if (newline < 0 && !complete) {
+            _inCode = true;
+            break;
+          }
+          cursor = newline < 0 ? text.length : newline + 1;
+        }
+        start = cursor;
+        _offset = cursor;
+        continue;
+      }
+      final character = text[cursor];
+      final boundary =
+          character == '\n' ||
+          (cursor - start >= 200 && character == ' ') ||
+          ('.!?؟؛'.contains(character) &&
+              (cursor + 1 < text.length
+                  ? RegExp(r'\s').hasMatch(text[cursor + 1])
+                  : complete));
+      cursor++;
+      if (!_inCode && boundary) {
+        final prose = spokenText(text.substring(start, cursor));
+        if (prose.isNotEmpty) result.add(prose);
+        start = cursor;
+        _offset = cursor;
+      }
+    }
+    if (complete && !_inCode && start < text.length) {
+      final prose = spokenText(text.substring(start));
+      if (prose.isNotEmpty) result.add(prose);
+      _offset = text.length;
+    }
+    return result;
+  }
+}

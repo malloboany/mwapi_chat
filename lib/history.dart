@@ -1,10 +1,13 @@
 import 'dart:math' as math;
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart' show Characters;
 import 'package:sqflite/sqflite.dart';
 
 import 'chat.dart';
+import 'advanced_models.dart';
+import 'assistant_models.dart';
 import 'workspace.dart';
 
 class History {
@@ -14,16 +17,18 @@ class History {
   static Future<History> open() async {
     final db = await openDatabase(
       'mwapi_chat.db',
-      version: 6,
+      version: 9,
       onCreate: (db, _) async {
         await db.execute(
-          'CREATE TABLE threads(id INTEGER PRIMARY KEY, title TEXT NOT NULL, model TEXT NOT NULL, updated INTEGER NOT NULL, key TEXT, project INTEGER)',
+          'CREATE TABLE threads(id INTEGER PRIMARY KEY, title TEXT NOT NULL, model TEXT NOT NULL, updated INTEGER NOT NULL, key TEXT, project INTEGER, assistant TEXT, parent INTEGER)',
         );
         await db.execute(
-          'CREATE TABLE turns(id INTEGER PRIMARY KEY, chat INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, image BLOB, mime TEXT, input INTEGER, output INTEGER, name TEXT, sources TEXT, notice TEXT, file_refs TEXT)',
+          'CREATE TABLE turns(id INTEGER PRIMARY KEY, chat INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, image BLOB, mime TEXT, input INTEGER, output INTEGER, name TEXT, sources TEXT, notice TEXT, file_refs TEXT, code_runs TEXT)',
         );
         await db.execute('CREATE INDEX turns_by_chat ON turns(chat, id)');
         await _createWorkspace(db);
+        await _createGeneratedFiles(db);
+        await _createAdvanced(db);
       },
       onUpgrade: (db, from, _) async {
         if (from < 2) {
@@ -43,6 +48,15 @@ class History {
         if (from < 6) {
           await db.execute('ALTER TABLE turns ADD COLUMN file_refs TEXT');
         }
+        if (from < 7) {
+          await db.execute('ALTER TABLE turns ADD COLUMN code_runs TEXT');
+          await _createGeneratedFiles(db);
+        }
+        if (from < 8) await _createAdvanced(db);
+        if (from < 9) {
+          await db.execute('ALTER TABLE threads ADD COLUMN assistant TEXT');
+          await db.execute('ALTER TABLE threads ADD COLUMN parent INTEGER');
+        }
       },
     );
     return History(db);
@@ -57,13 +71,15 @@ class History {
               r['model'] as String,
               r['key'] as String?,
               r['project'] as int?,
+              AssistantProfile.decode(r['assistant'] as String?),
+              r['parent'] as int?,
             ),
           )
           .toList();
 
   Future<List<Turn>> turns(int id) async {
     final rows = await db.rawQuery(
-      'SELECT id, role, text, mime, name, input, output, sources, notice, file_refs, length(image) AS size FROM turns WHERE chat = ? ORDER BY id',
+      'SELECT id, role, text, mime, name, input, output, sources, notice, file_refs, code_runs, length(image) AS size FROM turns WHERE chat = ? ORDER BY id',
       [id],
     );
     final messages = <Turn>[];
@@ -73,18 +89,47 @@ class History {
       if (size != null) {
         bytes = await _readBlob('turns', 'image', row['id'] as int, size);
       }
-      messages.add(Turn.fromRow({...row, 'image': bytes}));
+      final documents = <Attachment>[];
+      final files = await db.rawQuery(
+        'SELECT id, name, mime, length(bytes) AS size FROM generated_files WHERE turn = ? ORDER BY id',
+        [row['id']],
+      );
+      for (final file in files) {
+        documents.add(
+          Attachment(
+            await _readBlob(
+              'generated_files',
+              'bytes',
+              file['id'] as int,
+              file['size'] as int,
+            ),
+            file['mime'] as String,
+            name: file['name'] as String?,
+          ),
+        );
+      }
+      messages.add(
+        Turn.fromRow({...row, 'image': bytes}, generatedFiles: documents),
+      );
     }
     return messages;
   }
 
   Future<void> deleteThread(int id) => db.transaction((tx) async {
+    await tx.delete(
+      'generated_files',
+      where: 'turn IN (SELECT id FROM turns WHERE chat = ?)',
+      whereArgs: [id],
+    );
+    await tx.delete('artifact_versions', where: 'chat = ?', whereArgs: [id]);
     await tx.delete('turns', where: 'chat = ?', whereArgs: [id]);
     await tx.delete('threads', where: 'id = ?', whereArgs: [id]);
   });
 
   /// Delete conversations in every project and the general history atomically.
   Future<void> deleteAllThreads() => db.transaction((tx) async {
+    await tx.delete('generated_files');
+    await tx.delete('artifact_versions');
     await tx.delete('turns');
     await tx.delete('threads');
   });
@@ -95,6 +140,7 @@ class History {
     String keyId,
     Turn turn, {
     int? projectId,
+    AssistantProfile? assistant,
   }) => db.transaction((tx) async {
     final now = DateTime.now().microsecondsSinceEpoch;
     final file = turn.attachment;
@@ -116,6 +162,9 @@ class History {
           'updated': now,
           'key': keyId,
           'project': projectId,
+          'assistant': assistant == null
+              ? null
+              : jsonEncode(assistant.toJson()),
         });
     final updated = await tx.update(
       'threads',
@@ -126,15 +175,195 @@ class History {
     if (updated == 0) {
       throw const ChatError('تم حذف المحادثة. افتح محادثة جديدة.');
     }
-    await tx.insert('turns', turn.toRow(id));
+    final turnId = await tx.insert('turns', turn.toRow(id));
+    for (final file in turn.generatedFiles) {
+      await tx.insert('generated_files', {
+        'turn': turnId,
+        'name': file.name,
+        'mime': file.mime,
+        'bytes': file.bytes,
+      });
+    }
     return Thread(
       id,
       title,
       model,
       keyId,
       current == null ? projectId : current.projectId,
+      current?.assistant ?? assistant,
+      current?.parentId,
     );
   });
+
+  /// Fork a prefix in one transaction, including original attachments, generated files and Artifact revisions.
+  Future<Thread> branch(Thread source, int count) => db.transaction((tx) async {
+    final rows = await tx.query(
+      'threads',
+      where: 'id = ?',
+      whereArgs: [source.id],
+    );
+    if (rows.isEmpty || count < 0) throw const ChatError('المحادثة غير متاحة.');
+    final turnIds = await tx.query(
+      'turns',
+      columns: ['id'],
+      where: 'chat = ?',
+      whereArgs: [source.id],
+      orderBy: 'id',
+      limit: count,
+    );
+    if (turnIds.length != count) throw const ChatError('المحادثة غير متاحة.');
+    final original = rows.single;
+    final title = '↳ ${source.title}';
+    final id = await tx.insert('threads', {
+      'title': title,
+      'model': original['model'],
+      'updated': DateTime.now().microsecondsSinceEpoch,
+      'key': original['key'],
+      'project': original['project'],
+      'assistant': original['assistant'],
+      'parent': source.id,
+    });
+    for (final row in turnIds) {
+      final turn = await tx.rawInsert(
+        'INSERT INTO turns(chat, role, text, image, mime, input, output, name, sources, notice, file_refs, code_runs) SELECT ?, role, text, image, mime, input, output, name, sources, notice, file_refs, code_runs FROM turns WHERE id = ?',
+        [id, row['id']],
+      );
+      await tx.rawInsert(
+        'INSERT INTO generated_files(turn, name, mime, bytes) SELECT ?, name, mime, bytes FROM generated_files WHERE turn = ?',
+        [turn, row['id']],
+      );
+    }
+    await tx.rawInsert(
+      'INSERT INTO artifact_versions(chat, turn_index, artifact_index, revision, code, created) SELECT ?, turn_index, artifact_index, revision, code, created FROM artifact_versions WHERE chat = ? AND turn_index < ?',
+      [id, source.id, count],
+    );
+    return Thread(
+      id,
+      title,
+      original['model'] as String,
+      original['key'] as String?,
+      original['project'] as int?,
+      AssistantProfile.decode(original['assistant'] as String?),
+      source.id,
+    );
+  });
+
+  static Future<void> _createAdvanced(Database db) async {
+    await db.execute(
+      'CREATE TABLE prompt_templates(id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL)',
+    );
+    await db.execute(
+      'CREATE TABLE artifact_versions(chat INTEGER NOT NULL, turn_index INTEGER NOT NULL, artifact_index INTEGER NOT NULL, revision INTEGER NOT NULL, code TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(chat, turn_index, artifact_index, revision))',
+    );
+  }
+
+  Future<List<PromptTemplate>> prompts() async =>
+      (await db.query('prompt_templates', orderBy: 'updated DESC, id DESC'))
+          .map(
+            (row) => PromptTemplate(
+              row['id'] as int,
+              row['title'] as String,
+              row['body'] as String,
+            ),
+          )
+          .toList();
+
+  Future<PromptTemplate> savePrompt(int? id, String title, String body) async {
+    title = title.trim();
+    body = body.trim();
+    if (title.isEmpty ||
+        body.isEmpty ||
+        title.length > 120 ||
+        body.length > 20000) {
+      throw const ChatError('عنوان أو نص القالب غير صالح.');
+    }
+    final values = {
+      'title': title,
+      'body': body,
+      'updated': DateTime.now().microsecondsSinceEpoch,
+    };
+    if (id == null) {
+      id = await db.insert('prompt_templates', values);
+    } else if (await db.update(
+          'prompt_templates',
+          values,
+          where: 'id = ?',
+          whereArgs: [id],
+        ) ==
+        0) {
+      throw const ChatError('تم حذف القالب.');
+    }
+    return PromptTemplate(id, title, body);
+  }
+
+  Future<void> deletePrompt(int id) async {
+    await db.delete('prompt_templates', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<List<ArtifactRevision>> artifactVersions(
+    int chat,
+    int turn,
+    int block,
+  ) async =>
+      (await db.query(
+            'artifact_versions',
+            where: 'chat = ? AND turn_index = ? AND artifact_index = ?',
+            whereArgs: [chat, turn, block],
+            orderBy: 'revision',
+          ))
+          .map(
+            (row) => ArtifactRevision(
+              row['revision'] as int,
+              row['code'] as String,
+              row['created'] as int,
+            ),
+          )
+          .toList();
+
+  Future<ArtifactRevision> saveArtifactVersion(
+    int chat,
+    int turn,
+    int block,
+    String code,
+  ) => db.transaction((tx) async {
+    if (code.length > 500000) throw const ChatError('حجم الكود كبير جداً.');
+    if ((await tx.query(
+      'threads',
+      columns: ['id'],
+      where: 'id = ?',
+      whereArgs: [chat],
+    )).isEmpty) {
+      throw const ChatError('تم حذف المحادثة. افتح محادثة جديدة.');
+    }
+    final rows = await tx.query(
+      'artifact_versions',
+      columns: ['revision'],
+      where: 'chat = ? AND turn_index = ? AND artifact_index = ?',
+      whereArgs: [chat, turn, block],
+      orderBy: 'revision DESC',
+      limit: 1,
+    );
+    final number = (rows.firstOrNull?['revision'] as int? ?? 1) + 1;
+    final created = DateTime.now().microsecondsSinceEpoch;
+    await tx.insert('artifact_versions', {
+      'chat': chat,
+      'turn_index': turn,
+      'artifact_index': block,
+      'revision': number,
+      'code': code,
+      'created': created,
+    });
+    return ArtifactRevision(number, code, created);
+  });
+
+  static Future<void> _createGeneratedFiles(Database db) async {
+    await db.execute(
+      'CREATE TABLE generated_files(id INTEGER PRIMARY KEY, turn INTEGER NOT NULL, name TEXT, mime TEXT NOT NULL, bytes BLOB NOT NULL)',
+    );
+    await db.execute(
+      'CREATE INDEX generated_files_by_turn ON generated_files(turn, id)',
+    );
+  }
 
   static Future<void> _createWorkspace(Database db) async {
     await db.execute(

@@ -7,6 +7,7 @@ import 'brand.dart';
 import 'localization.dart';
 import 'preferences.dart';
 import 'voice.dart';
+import 'telemetry.dart';
 
 Future<void> savePreferences(BuildContext context, AppPreferences next) async {
   final scope = PreferencesScope.maybeOf(context);
@@ -26,6 +27,8 @@ class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
     required this.openMemory,
+    required this.openPrompts,
+    required this.openAssistantSettings,
     required this.openKeys,
     required this.openGateways,
     required this.openUsage,
@@ -33,7 +36,12 @@ class SettingsPage extends StatefulWidget {
     required this.deleteAll,
   });
 
-  final Future<void> Function() openMemory, openKeys, openGateways, openUsage;
+  final Future<void> Function() openMemory,
+      openPrompts,
+      openAssistantSettings,
+      openKeys,
+      openGateways,
+      openUsage;
   final bool Function() supportsUsage;
   final Future<bool> Function() deleteAll;
 
@@ -95,6 +103,14 @@ class _SettingsPageState extends State<SettingsPage> {
               trailing: const Icon(Icons.keyboard_arrow_down_rounded),
               onTap: () => showVoiceSettings(context),
             ),
+            ListTile(
+              leading: const Icon(Icons.notifications_outlined),
+              title: Text(context.tr('Firebase والإشعارات')),
+              onTap: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(builder: (_) => const FirebaseSettings()),
+              ),
+            ),
             const Divider(),
             ListTile(
               leading: const Icon(Icons.account_balance_wallet_outlined),
@@ -113,6 +129,16 @@ class _SettingsPageState extends State<SettingsPage> {
               leading: const Icon(Icons.psychology_outlined),
               title: Text(context.tr('الذاكرة')),
               onTap: () => open(widget.openMemory),
+            ),
+            ListTile(
+              leading: const Icon(Icons.smart_toy_outlined),
+              title: Text(context.tr('المساعدون والتوجيه وMCP')),
+              onTap: () => open(widget.openAssistantSettings),
+            ),
+            ListTile(
+              leading: const Icon(Icons.bookmarks_outlined),
+              title: Text(context.tr('مكتبة البرومبتات')),
+              onTap: () => open(widget.openPrompts),
             ),
             ListTile(
               leading: const Icon(Icons.key_outlined),

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
@@ -12,6 +13,10 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'localization.dart';
 import 'drawing.dart';
 import 'markdown.dart';
+import 'chat.dart';
+import 'advanced_models.dart';
+import 'code_interpreter.dart';
+import 'productivity_ui.dart';
 
 class Artifact {
   const Artifact(this.code, this.language);
@@ -25,6 +30,7 @@ class Artifact {
     _ => 'code',
   };
   bool get hasPreview => kind != 'code';
+  bool get isPython => const {'python', 'py'}.contains(language.toLowerCase());
   String get label => switch (kind) {
     'html' => 'صفحة تفاعلية',
     'svg' => 'رسم SVG',
@@ -81,25 +87,131 @@ String isolatedArtifactHtml(String source) {
 }
 
 class ArtifactPage extends StatefulWidget {
-  const ArtifactPage(this.artifact, {super.key});
+  const ArtifactPage(
+    this.artifact, {
+    super.key,
+    this.runOnOpen = false,
+    this.revisionStore,
+  });
+  final ArtifactRevisionStore? revisionStore;
   final Artifact artifact;
+  final bool runOnOpen;
   @override
   State<ArtifactPage> createState() => _ArtifactPageState();
 }
 
 class _ArtifactPageState extends State<ArtifactPage> {
-  late bool preview = widget.artifact.hasPreview;
+  late Artifact artifact = widget.artifact;
+  late final revisions = <ArtifactRevision>[
+    ArtifactRevision(1, widget.artifact.code, 0),
+  ];
+  late final editor = TextEditingController(text: artifact.code);
+  int selected = 1, previewGeneration = 0;
+  bool editing = false, loadingVersions = true, savingVersion = false;
+  late bool preview = artifact.hasPreview;
   WebViewController? web;
   String? previewError;
   bool saving = false;
+  bool executing = false;
+  CodeRun? run;
 
   @override
   void initState() {
     super.initState();
-    if (widget.artifact.kind == 'html') initializeHtml();
+    loadVersions();
+  }
+
+  Future<void> loadVersions() async {
+    try {
+      final saved = await widget.revisionStore?.load() ?? [];
+      if (!mounted) return;
+      revisions.addAll(saved);
+      selectVersion(revisions.last);
+    } catch (_) {
+      if (mounted) showVersionError();
+    } finally {
+      if (mounted) {
+        setState(() => loadingVersions = false);
+        if (widget.runOnOpen && artifact.isPython) execute();
+      }
+    }
+  }
+
+  void showVersionError() => ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(context.tr('تعذّر حفظ أو تحميل إصدارات Artifact.'))),
+  );
+
+  void selectVersion(ArtifactRevision revision) {
+    setState(() {
+      previewGeneration++;
+      selected = revision.number;
+      artifact = Artifact(revision.code, widget.artifact.language);
+      editor.text = revision.code;
+      editing = false;
+      web = null;
+      previewError = null;
+      run = null;
+    });
+    if (artifact.kind == 'html') initializeHtml();
+  }
+
+  Future<void> saveVersion(String code) async {
+    if (savingVersion || code.length > 500000) {
+      if (!savingVersion) showVersionError();
+      return;
+    }
+    setState(() => savingVersion = true);
+    try {
+      final revision =
+          await widget.revisionStore?.save(code) ??
+          ArtifactRevision(
+            revisions.last.number + 1,
+            code,
+            DateTime.now().microsecondsSinceEpoch,
+          );
+      if (!mounted) return;
+      revisions.add(revision);
+      selectVersion(revision);
+    } catch (_) {
+      if (mounted) showVersionError();
+    } finally {
+      if (mounted) setState(() => savingVersion = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    editor.dispose();
+    super.dispose();
+  }
+
+  Future<void> execute() async {
+    if (executing || !artifact.isPython) return;
+    setState(() {
+      executing = true;
+      run = null;
+    });
+    try {
+      final result = await compute(executePython, (
+        code: artifact.code,
+        headers: const <String>[],
+        rows: const <List<String>>[],
+      ));
+      if (mounted) setState(() => run = result);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => run = CodeRun(artifact.code, '', error: 'Execution failed.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => executing = false);
+    }
   }
 
   Future<void> initializeHtml() async {
+    final generation = previewGeneration;
+    final source = artifact.code;
     try {
       final controller = WebViewController(
         onPermissionRequest: (request) => request.deny(),
@@ -128,7 +240,9 @@ class _ArtifactPageState extends State<ArtifactPage> {
           },
           onPageFinished: (_) => loadingDocument = false,
           onWebResourceError: (error) {
-            if (error.isForMainFrame == true && mounted) {
+            if (error.isForMainFrame == true &&
+                mounted &&
+                generation == previewGeneration) {
               setState(
                 () => previewError =
                     'تعذّر فتح المعاينة. يمكنك عرض الكود أو تنزيل الملف.',
@@ -137,12 +251,12 @@ class _ArtifactPageState extends State<ArtifactPage> {
           },
         ),
       );
-      await controller.loadHtmlString(
-        isolatedArtifactHtml(widget.artifact.code),
-      );
-      if (mounted) setState(() => web = controller);
+      await controller.loadHtmlString(isolatedArtifactHtml(source));
+      if (mounted && generation == previewGeneration) {
+        setState(() => web = controller);
+      }
     } catch (_) {
-      if (mounted) {
+      if (mounted && generation == previewGeneration) {
         setState(() => previewError = 'المعاينة غير متاحة على هذا الجهاز.');
       }
     }
@@ -153,9 +267,9 @@ class _ArtifactPageState extends State<ArtifactPage> {
     setState(() => saving = true);
     try {
       final file = await FilePicker.saveFile(
-        fileName: 'mwapi-artifact.${widget.artifact.extension}',
-        bytes: Uint8List.fromList(utf8.encode(widget.artifact.code)),
-        mimeType: widget.artifact.mime,
+        fileName: 'mwapi-artifact.${artifact.extension}',
+        bytes: Uint8List.fromList(utf8.encode(artifact.code)),
+        mimeType: artifact.mime,
       );
       if (mounted && file != null) {
         ScaffoldMessenger.of(context)
@@ -172,7 +286,7 @@ class _ArtifactPageState extends State<ArtifactPage> {
     }
   }
 
-  Widget _preview() => switch (widget.artifact.kind) {
+  Widget _preview() => switch (artifact.kind) {
     'html' =>
       previewError != null
           ? Center(child: Text(context.tr(previewError!)))
@@ -183,35 +297,71 @@ class _ArtifactPageState extends State<ArtifactPage> {
       color: Colors.white,
       alignment: Alignment.center,
       padding: const EdgeInsets.all(16),
-      child: SvgPicture.string(widget.artifact.code, fit: BoxFit.contain),
+      child: SvgPicture.string(artifact.code, fit: BoxFit.contain),
     ),
     'markdown' => SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      child: MarkdownView(widget.artifact.code),
+      child: MarkdownView(artifact.code),
     ),
     _ => _code(),
   };
   Widget _code() => SingleChildScrollView(
     padding: const EdgeInsets.all(16),
-    child: Directionality(
-      textDirection: TextDirection.ltr,
-      child: SelectableText(
-        widget.artifact.code,
-        style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-      ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: [
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: SelectableText(
+            artifact.code,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+          ),
+        ),
+        if (artifact.isPython) ...[
+          Text(
+            context.tr(
+              'يدعم تنفيذ Python المحلي الحسابات والقوائم والحلقات ضمن حدود آمنة، دون مكتبات خارجية.',
+            ),
+          ),
+          FilledButton.icon(
+            onPressed: executing ? null : execute,
+            icon: executing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.play_arrow_rounded),
+            label: Text(
+              context.tr(
+                executing ? 'جارٍ تنفيذ الكود محلياً…' : 'تنفيذ الكود',
+              ),
+            ),
+          ),
+          if (run case final result?) CodeRunView(result, expanded: true),
+        ],
+      ],
     ),
   );
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(context.tr(widget.artifact.label)),
+      title: Text(context.tr(artifact.label)),
       actions: [
+        IconButton(
+          tooltip: context.tr('تعديل Artifact'),
+          onPressed: loadingVersions || savingVersion || executing || editing
+              ? null
+              : () => setState(() => editing = true),
+          icon: const Icon(Icons.edit_outlined),
+        ),
         IconButton(
           tooltip: context.tr('نسخ Artifact'),
           icon: const Icon(Icons.copy_outlined),
           onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: widget.artifact.code));
+            await Clipboard.setData(ClipboardData(text: artifact.code));
             if (context.mounted) {
               ScaffoldMessenger.of(
                 context,
@@ -229,7 +379,66 @@ class _ArtifactPageState extends State<ArtifactPage> {
     body: SafeArea(
       child: Column(
         children: [
-          if (widget.artifact.hasPreview)
+          if (loadingVersions) const LinearProgressIndicator(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: DropdownButton<int>(
+                    isExpanded: true,
+                    value: selected,
+                    items: [
+                      for (final revision in revisions.reversed)
+                        DropdownMenuItem(
+                          value: revision.number,
+                          child: Text(
+                            '${context.tr('الإصدار')} ${revision.number}',
+                          ),
+                        ),
+                    ],
+                    onChanged:
+                        editing || savingVersion || executing || loadingVersions
+                        ? null
+                        : (number) {
+                            if (number != null) {
+                              selectVersion(
+                                revisions.firstWhere(
+                                  (item) => item.number == number,
+                                ),
+                              );
+                            }
+                          },
+                  ),
+                ),
+                if (editing) ...[
+                  TextButton(
+                    onPressed: savingVersion
+                        ? null
+                        : () => selectVersion(
+                            revisions.firstWhere(
+                              (item) => item.number == selected,
+                            ),
+                          ),
+                    child: Text(context.tr('إلغاء')),
+                  ),
+                  FilledButton(
+                    onPressed: savingVersion
+                        ? null
+                        : () => saveVersion(editor.text),
+                    child: Text(context.tr('حفظ إصدار')),
+                  ),
+                ] else if (selected != revisions.last.number)
+                  TextButton(
+                    onPressed: savingVersion || executing
+                        ? null
+                        : () => saveVersion(artifact.code),
+                    child: Text(context.tr('استعادة الإصدار')),
+                  ),
+              ],
+            ),
+          ),
+          if (artifact.hasPreview && !editing)
             Padding(
               padding: const EdgeInsets.all(8),
               child: SegmentedButton<bool>(
@@ -251,7 +460,24 @@ class _ArtifactPageState extends State<ArtifactPage> {
               ),
             ),
           Expanded(
-            child: widget.artifact.hasPreview
+            child: editing
+                ? Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: TextField(
+                      controller: editor,
+                      enabled: !savingVersion,
+                      expands: true,
+                      maxLines: null,
+                      minLines: null,
+                      textAlignVertical: TextAlignVertical.top,
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 13,
+                      ),
+                    ),
+                  )
+                : artifact.hasPreview
                 ? IndexedStack(
                     index: preview ? 0 : 1,
                     children: [_preview(), _code()],

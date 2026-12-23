@@ -180,6 +180,37 @@ class FileKnowledge {
     return selected;
   }
 
+  ({List<String> headers, List<List<String>> rows, String reference}) codeTable(
+    String fileId,
+    String? sheet,
+  ) {
+    final file = _files.where((file) => file.id == fileId).firstOrNull;
+    if (file == null) throw const ChatError('Unknown table file ID.');
+    final table = sheet == null && file.tables.length == 1
+        ? file.tables.single
+        : file.tables.where((table) => table.name == sheet).firstOrNull;
+    if (table == null) {
+      throw const ChatError('Specify a sheet from the file manifest.');
+    }
+    final size = table.rows.fold(
+      table.headers.length,
+      (n, row) => n + row.length,
+    );
+    if (size > 20000) {
+      throw const ChatError(
+        'Code execution is limited to 20000 table cells. Use analyze_table for larger files.',
+      );
+    }
+    final reference = '$fileId:C${used.length + 1}';
+    used[reference] = FileReference(
+      reference,
+      file.name,
+      'Sheet ${table.name}, ${table.rows.length} data rows',
+      'The complete table was supplied to the local code interpreter.',
+    );
+    return (headers: table.headers, rows: table.rows, reference: reference);
+  }
+
   ToolResult run(String name, Json args) {
     try {
       final id = args['file_id'];
