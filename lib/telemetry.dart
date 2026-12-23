@@ -150,6 +150,28 @@ class _FirebaseSettingsState extends State<FirebaseSettings>
                     },
                     trailing: const Icon(Icons.settings_outlined),
                   ),
+                  if (status?.containsKey('apns') == true)
+                    ListTile(
+                      title: const Text('APNs'),
+                      subtitle: Text(
+                        context.tr(
+                          status?['apns'] == true
+                              ? 'تم تسجيل الجهاز للإشعارات.'
+                              : status?['apnsFailed'] == true
+                              ? 'تعذّر تسجيل APNs. تحقق من إعدادات التوقيع والإشعارات.'
+                              : 'بانتظار تسجيل الجهاز لدى APNs…',
+                        ),
+                      ),
+                      trailing: Icon(
+                        status?['apns'] == true
+                            ? Icons.check_circle_outline
+                            : Icons.info_outline,
+                      ),
+                      onTap: () async {
+                        await Telemetry.call<bool>('notificationPermission');
+                        await refresh();
+                      },
+                    ),
                   ListTile(
                     title: Text(context.tr('نسخ رمز FCM')),
                     leading: const Icon(Icons.copy),

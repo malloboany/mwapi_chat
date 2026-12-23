@@ -79,7 +79,7 @@ Each service requires its own key. The app keeps the gateway associated with the
 | Custom Assistants | Reusable instructions, model preferences and MCP access |
 | Smart Model Routing | Select a suitable model and retry eligible gateway errors |
 | Conversation Branching | Fork, edit or regenerate while retaining the original conversation |
-| Firebase (Android) | Analytics, Crashlytics and FCM push notifications with a local configuration |
+| Firebase (Android, iOS) | Analytics, Crashlytics and FCM push notifications with a local configuration |
 | Usage and balance | Check wallet or quota information, request counts, token usage and costs |
 | Local history and privacy | Reopen or delete conversations and start temporary chats without saved history or memory |
 | Appearance | Arabic RTL and English LTR interfaces, language-aware message layout, light and dark themes |
@@ -148,11 +148,13 @@ For example: ask the model “Use Python to calculate the mean and standard devi
 - Enable smart model routing to heuristically rank the current key's catalog based on image/PDF and reasoning needs. Up to three models are attempted for eligible rate-limit or upstream service errors, only before output begins or a tool has executed. An explicit assistant model preference remains fixed, and the app never switches API keys or gateways automatically.
 - Use Branch from here, Edit message in new branch or Regenerate reply in new branch on a saved conversation bubble. The local branch copies the chosen prefix, project association, assistant instructions, attachments, generated files and relevant Artifact revisions in a transaction. The original remains available in history. Branching is available for saved conversations.
 
-#### Firebase on Android
+#### Firebase on Android and iOS
 
 - Register the Android application ID `dev.mwapi.client.mwapi_chat` in Firebase and place the downloaded configuration at `android/app/google-services.json`. It is ignored by Git. The Google Services and Crashlytics Gradle plugins apply when the configuration exists; the Firebase BoM supplies Analytics, Crashlytics and Cloud Messaging. Source builds without the file can still run.
 - In the Firebase console activate Google Analytics for the project and view Crashlytics reports. In Settings → Firebase and notifications, check local configuration status, retry the notification permission, copy the FCM registration token for a Firebase console test message, send a local test notification and record a synthetic non-fatal exception and test Analytics event. Android 13+ requests notification permission on first configured launch. Cloud Messaging requires a compatible device with Google Play services. Notification payloads and data messages containing title/body can display via the app's notification channel.
-- Analytics uses app-owned feature events and automatic SDK metrics. Custom chat events are skipped in temporary chats. Dart error reporting sends only an exception category and function names; chat text, prompts, API keys, server credentials and FCM tokens are excluded from app-generated telemetry. The native Crashlytics SDK also reports native crashes. The Android JSON only configures Android; iOS/macOS Firebase setup requires their respective Apple configuration and platform integration.
+- Analytics uses app-owned feature events and automatic SDK metrics. Custom chat events are skipped in temporary chats. Dart error reporting sends only an exception category and function names; chat text, prompts, API keys, server credentials and FCM tokens are excluded from app-generated telemetry. The native Crashlytics SDK also reports native crashes on Android and iOS. macOS still runs without Firebase configuration.
+
+- **iPhone/iPad.** Register the bundle identifier `dev.mwapi.client.mwapiChat` in Firebase and download `ios/Runner/GoogleService-Info.plist` (ignored by Git). Xcode resolves Firebase 12.19.2 using Swift Package Manager, embeds the local plist when present, and links Firebase Core, Analytics Core (without advertising ID support), Crashlytics and Messaging. Firebase is initialized when the plist matches the bundle identifier. The same Settings page supports local notification tests and non-fatal test reports, APNs registration status and FCM token copying. The project enables Push Notifications capability and background remote notifications. For a signed device build, enable Push Notifications for the App ID in Apple Developer and upload the APNs authentication key in Firebase Project Settings → Cloud Messaging. Check the Google Analytics integration in Firebase Project Settings → Integrations. The app enables collection in its SDK, and the project must be linked to Analytics for reporting. The Crashlytics build phase uploads dSYMs from configured device builds.
 
 #### Memory, projects, voice and Artifacts
 
@@ -312,7 +314,7 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 | المساعدون المخصصون | تعليمات ونموذج مفضل وإتاحة MCP قابلة لإعادة الاستخدام |
 | التوجيه الذكي | اختيار نموذج مناسب وإعادة المحاولة عند أخطاء البوابة المؤهلة |
 | فروع المحادثات | إنشاء فرع وتعديل الرسائل وإعادة التوليد مع الاحتفاظ بالأصل |
-| Firebase (Android) | Analytics وCrashlytics وإشعارات FCM مع ملف الإعداد المحلي |
+| Firebase (Android, iOS) | Analytics وCrashlytics وإشعارات FCM مع ملف الإعداد المحلي |
 | الرصيد والاستخدام | مراجعة المحفظة والحصص والطلبات والرموز والتكاليف |
 | السجل المحلي والخصوصية | العودة إلى المحادثات أو حذفها وبدء محادثات مؤقتة دون حفظ السجل أو الذاكرة |
 | الشكل | واجهة عربية RTL وإنجليزية LTR واتجاه النص بحسب اللغة ووضع فاتح وداكن |
@@ -381,11 +383,13 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 - فعّل التوجيه الذكي لترتيب نماذج المفتاح الحالي وفق مؤشرات الرؤية وملفات PDF والاستدلال. يُجرّب حتى ثلاثة نماذج عند أخطاء الحصص أو الخدمة المؤهلة، قبل بدء الرد أو تنفيذ أي أداة فقط. يبقى نموذج المساعد المفضل المحدد ثابتاً، ولا يبدّل التطبيق المفتاح أو البوابة تلقائياً.
 - استخدم إنشاء فرع هنا أو تعديل الرسالة في فرع جديد أو إعادة توليد الرد في فرع جديد من فقاعات المحادثات المحفوظة. ينسخ الفرع محلياً الجزء المحدد والمشروع وتعليمات المساعد والمرفقات والملفات المنشأة وإصدارات الـArtifacts ذات الصلة بمعاملة واحدة. تبقى المحادثة الأصلية في السجل. تتاح الفروع للمحادثات المحفوظة.
 
-#### Firebase على Android
+#### Firebase على Android وiOS
 
 - سجّل معرّف تطبيق Android `dev.mwapi.client.mwapi_chat` في Firebase وضع ملف الإعداد المنزّل في `android/app/google-services.json`، وهو مستثنى من Git. تُطبّق إضافتا Google Services وCrashlytics عند وجود الملف، ويحدد Firebase BoM مكتبات Analytics وCrashlytics وCloud Messaging المتوافقة. يمكن بناء التطبيق وتشغيله دون ملف الإعداد.
 - فعّل Google Analytics للمشروع من لوحة Firebase واستعرض تقارير Crashlytics. من الإعدادات ← Firebase والإشعارات تحقّق من حالة التهيئة على الجهاز، وفعّل إذن الإشعارات، وانسخ رمز تسجيل FCM لاختبار رسالة من لوحة Firebase، واختبر إشعاراً محلياً وسجّل حدث Analytics وخطأ غير قاتل تجريبيين. يطلب Android 13 فأحدث إذن الإشعارات عند أول تشغيل مهيأ. تتطلب خدمة Cloud Messaging جهازاً متوافقاً مع خدمات Google Play. يمكن عرض رسائل الإشعار ورسائل البيانات المحتوية على عنوان ونص عبر قناة إشعارات التطبيق.
-- تستخدم Analytics أحداث التطبيق المحددة ومؤشرات SDK التلقائية. تُتخطى أحداث المحادثة المخصصة في الوضع المؤقت. يرسل الإبلاغ عن أخطاء Dart فئة الخطأ وأسماء الدوال فقط؛ تُستثنى نصوص المحادثة والبرومبتات ومفاتيح API ورموز الخوادم وFCM من القياس الذي ينشئه التطبيق. كما يبلّغ SDK الخاص بـCrashlytics عن الأعطال الأصلية. يُهيّئ ملف JSON تطبيق Android فقط؛ تتطلب أجهزة Apple إعداداتها وتكاملاً خاصاً بمنصاتها.
+- تستخدم Analytics أحداث التطبيق المحددة ومؤشرات SDK التلقائية. تُتخطى أحداث المحادثة المخصصة في الوضع المؤقت. يرسل الإبلاغ عن أخطاء Dart فئة الخطأ وأسماء الدوال فقط؛ تُستثنى نصوص المحادثة والبرومبتات ومفاتيح API ورموز الخوادم وFCM من القياس الذي ينشئه التطبيق. كما يبلّغ SDK الخاص بـCrashlytics عن الأعطال الأصلية على Android وiOS. يبقى macOS قابلاً للتشغيل دون تهيئة Firebase.
+
+- **iPhone وiPad.** سجّل معرّف الحزمة `dev.mwapi.client.mwapiChat` في Firebase ونزّل `ios/Runner/GoogleService-Info.plist` المستثنى من Git. يحلّ Xcode مكتبات Firebase 12.19.2 باستخدام Swift Package Manager ويدمج ملف plist المحلي عند توفره، ويربط Firebase Core وAnalytics Core دون دعم معرّفات الإعلانات وCrashlytics وMessaging. تتم تهيئة Firebase عند تطابق الملف مع معرّف الحزمة. تتاح اختبارات الإشعارات المحلية والأخطاء غير القاتلة وحالة تسجيل APNs ونسخ رمز FCM من صفحة الإعدادات نفسها. يفعّل المشروع خاصية Push Notifications والإشعارات البعيدة في الخلفية. لبناء التطبيق الموقّع على جهاز، فعّل Push Notifications لمعرّف التطبيق في Apple Developer وارفع مفتاح مصادقة APNs من إعدادات مشروع Firebase ← Cloud Messaging. تحقّق من تكامل Google Analytics من إعدادات المشروع ← Integrations؛ يفعّل التطبيق جمع البيانات ضمن SDK ويتطلب عرض التقارير ربط المشروع بخدمة Analytics. ترفع مرحلة بناء Crashlytics ملفات dSYM لنسخ الأجهزة المهيأة.
 
 #### الذاكرة والمشاريع والصوت والـ Artifacts
 

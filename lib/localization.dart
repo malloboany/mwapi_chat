@@ -92,6 +92,11 @@ final _templates = <(RegExp, String Function(RegExpMatch))>[
 ];
 
 const _english = <String, String>{
+  'تم تسجيل الجهاز للإشعارات.': 'Device registered for notifications.',
+  'تعذّر تسجيل APNs. تحقق من إعدادات التوقيع والإشعارات.':
+      'APNs registration failed. Check signing and notification settings.',
+  'بانتظار تسجيل الجهاز لدى APNs…': 'Waiting for APNs device registration…',
+
   'المساعدون والتوجيه وMCP': 'Assistants, routing and MCP',
   'المساعدون المخصصون': 'Custom assistants',
   'مساعد جديد': 'New assistant',
