@@ -49,6 +49,69 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
+class _NotificationPermissionTile extends StatefulWidget {
+  const _NotificationPermissionTile();
+
+  @override
+  State<_NotificationPermissionTile> createState() =>
+      _NotificationPermissionTileState();
+}
+
+class _NotificationPermissionTileState
+    extends State<_NotificationPermissionTile>
+    with WidgetsBindingObserver {
+  Map? status;
+  bool requesting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    refresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> refresh() async {
+    final next = await Telemetry.call<Map>('status');
+    if (mounted) setState(() => status = next);
+  }
+
+  Future<void> request() async {
+    setState(() => requesting = true);
+    await Telemetry.call<bool>('notificationPermission');
+    await refresh();
+    if (mounted) setState(() => requesting = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (status?['configured'] != true ||
+        status?['permissionRequired'] != true) {
+      return const SizedBox.shrink();
+    }
+    final enabled = status?['notifications'] == true;
+    return ListTile(
+      leading: const Icon(Icons.notifications_outlined),
+      title: Text(context.tr('إذن الإشعارات')),
+      subtitle: Text(context.tr(enabled ? 'مفعّل' : 'غير مفعّل')),
+      trailing: Icon(
+        enabled ? Icons.check_circle_outline : Icons.chevron_right,
+      ),
+      onTap: enabled || requesting ? null : request,
+    );
+  }
+}
+
 class _SettingsPageState extends State<SettingsPage> {
   late final Future<String?> version = _version();
 
@@ -103,14 +166,7 @@ class _SettingsPageState extends State<SettingsPage> {
               trailing: const Icon(Icons.keyboard_arrow_down_rounded),
               onTap: () => showVoiceSettings(context),
             ),
-            ListTile(
-              leading: const Icon(Icons.notifications_outlined),
-              title: Text(context.tr('Firebase والإشعارات')),
-              onTap: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(builder: (_) => const FirebaseSettings()),
-              ),
-            ),
+            const _NotificationPermissionTile(),
             const Divider(),
             ListTile(
               leading: const Icon(Icons.account_balance_wallet_outlined),

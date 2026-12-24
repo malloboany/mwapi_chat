@@ -66,27 +66,40 @@ internal class FirebaseBridge(private val activity: Activity, messenger: BinaryM
     private val channel = MethodChannel(messenger, "mwapi/firebase")
     private val configured get() = FirebaseApp.getApps(activity).isNotEmpty()
 
-    private fun requestPermission(initial: Boolean) {
+    private var pendingPermission: MethodChannel.Result? = null
+
+    fun onPermissionResult(requestCode: Int) {
+        if (requestCode != 7104) return
+        pendingPermission?.success(MwapiNotifications.allowed(activity))
+        pendingPermission = null
+    }
+
+    private fun requestPermission(initial: Boolean, result: MethodChannel.Result) {
         val prefs = activity.getSharedPreferences("mwapi_notification", Context.MODE_PRIVATE)
         val asked = prefs.getBoolean("permission_asked", false)
-        if (initial && asked) return
-        if (MwapiNotifications.allowed(activity)) return
+        if (pendingPermission != null || (initial && asked) || Build.VERSION.SDK_INT < 33 || MwapiNotifications.allowed(activity)) {
+            result.success(MwapiNotifications.allowed(activity))
+            return
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             (!asked || activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
             prefs.edit().putBoolean("permission_asked", true).apply()
+            pendingPermission = result
             activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7104)
+            return
         } else if (!initial && Build.VERSION.SDK_INT >= 26) {
             activity.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, activity.packageName))
         }
+        result.success(MwapiNotifications.allowed(activity))
     }
 
     fun register() {
         MwapiNotifications.createChannel(activity)
         channel.setMethodCallHandler { call, result ->
             if (call.method == "status") {
-                result.success(mapOf("configured" to configured, "notifications" to MwapiNotifications.allowed(activity)))
+                result.success(mapOf("configured" to configured, "permissionRequired" to (Build.VERSION.SDK_INT >= 33), "notifications" to MwapiNotifications.allowed(activity)))
                 return@setMethodCallHandler
             }
             if (!configured) {
@@ -117,8 +130,7 @@ internal class FirebaseBridge(private val activity: Activity, messenger: BinaryM
                         result.success(true)
                     }
                     "initialNotificationPermission", "notificationPermission" -> {
-                        requestPermission(call.method == "initialNotificationPermission")
-                        result.success(true)
+                        requestPermission(call.method == "initialNotificationPermission", result)
                     }
                     "token" -> FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
                         if (task.isSuccessful) result.success(task.result) else result.error("fcm", "FCM token unavailable.", null)

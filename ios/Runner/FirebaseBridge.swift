@@ -89,6 +89,7 @@ final class FirebaseBridge: NSObject, UNUserNotificationCenterDelegate, Messagin
         let ready = self.configured
         result([
           "configured": ready,
+          "permissionRequired": true,
           "notifications": self.notificationsAllowed(settings.authorizationStatus),
           "apns": ready && Messaging.messaging().apnsToken != nil,
           "apnsFailed": self.registrationFailed

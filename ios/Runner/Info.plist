@@ -2,22 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>FirebaseAppDelegateProxyEnabled</key>
-	<false/>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>remote-notification</string>
-	</array>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>استخدم الميكروفون لإملاء الرسائل والمحادثة الصوتية.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>حوّل كلامك إلى نص في المحادثة.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>احفظ الرسومات من الردود في معرض الصور.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>اختر صورة لإرسالها في المحادثة.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
@@ -38,8 +24,18 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>FirebaseAppDelegateProxyEnabled</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>استخدم الميكروفون لإملاء الرسائل والمحادثة الصوتية.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>احفظ الرسومات من الردود في معرض الصور.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>اختر صورة لإرسالها في المحادثة.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>حوّل كلامك إلى نص في المحادثة.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -63,6 +59,8 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array/>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
