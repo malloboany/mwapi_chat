@@ -28,6 +28,7 @@ class SettingsPage extends StatefulWidget {
     super.key,
     required this.openMemory,
     required this.openPrompts,
+    this.openBackup,
     required this.openAssistantSettings,
     required this.openKeys,
     required this.openGateways,
@@ -42,6 +43,7 @@ class SettingsPage extends StatefulWidget {
       openKeys,
       openGateways,
       openUsage;
+  final Future<void> Function()? openBackup;
   final bool Function() supportsUsage;
   final Future<bool> Function() deleteAll;
 
@@ -206,6 +208,12 @@ class _SettingsPageState extends State<SettingsPage> {
               title: Text(context.tr('إعدادات البوابات')),
               onTap: () => open(widget.openGateways),
             ),
+            if (widget.openBackup case final backup?)
+              ListTile(
+                leading: const Icon(Icons.backup_outlined),
+                title: Text(context.tr('النسخ الاحتياطي والمزامنة')),
+                onTap: () => open(backup),
+              ),
             const Divider(),
             Text(
               context.tr('المحادثات والخصوصية'),

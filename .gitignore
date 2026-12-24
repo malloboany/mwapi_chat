@@ -98,3 +98,6 @@ local.properties
 *.sqlitedb
 *.xcuserstate
 private/
+
+# Encrypted backups may contain private conversation data.
+*.mwbackup

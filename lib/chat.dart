@@ -131,6 +131,7 @@ class Turn {
   const Turn(
     this.role,
     this.text, {
+    this.id,
     this.attachment,
     this.input,
     this.output,
@@ -140,6 +141,7 @@ class Turn {
     this.generatedFiles = const [],
     this.codeRuns = const [],
   });
+  final int? id;
   final String role;
   final String text;
 
@@ -259,6 +261,7 @@ class Turn {
   }) => Turn(
     row['role'] as String,
     row['text'] as String,
+    id: row['id'] as int?,
     attachment: row['image'] == null
         ? null
         : Attachment(

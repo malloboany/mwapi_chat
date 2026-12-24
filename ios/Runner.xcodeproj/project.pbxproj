@@ -17,6 +17,7 @@
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		A45F09011234567812345678 /* VoiceBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A45F09001234567812345678 /* VoiceBridge.swift */; };
+		A45F09051234567812345678 /* WorkspaceBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A45F09041234567812345678 /* WorkspaceBridge.swift */; };
 		B71900000000000000000003 /* FirebaseBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71900000000000000000002 /* FirebaseBridge.swift */; };
 		B71900000000000000000021 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = B71900000000000000000011 /* FirebaseCore */; };
 		B71900000000000000000022 /* FirebaseAnalyticsCore in Frameworks */ = {isa = PBXBuildFile; productRef = B71900000000000000000012 /* FirebaseAnalyticsCore */; };
@@ -66,6 +67,7 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A45F09001234567812345678 /* VoiceBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VoiceBridge.swift; path = ../../native/VoiceBridge.swift; sourceTree = "<group>"; };
+		A45F09041234567812345678 /* WorkspaceBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WorkspaceBridge.swift; path = ../../native/WorkspaceBridge.swift; sourceTree = "<group>"; };
 		B71900000000000000000002 /* FirebaseBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseBridge.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -136,6 +138,7 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				B71900000000000000000002 /* FirebaseBridge.swift */,
 				A45F09001234567812345678 /* VoiceBridge.swift */,
+				A45F09041234567812345678 /* WorkspaceBridge.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -347,6 +350,7 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				B71900000000000000000003 /* FirebaseBridge.swift in Sources */,
 				A45F09011234567812345678 /* VoiceBridge.swift in Sources */,
+				A45F09051234567812345678 /* WorkspaceBridge.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 			);

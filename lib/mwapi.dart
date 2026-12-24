@@ -6,12 +6,14 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show compute, debugPrint, kDebugMode;
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import 'chat.dart';
 import 'ocr.dart';
 import 'deep_research.dart';
 import 'file_knowledge.dart';
 import 'gateway.dart';
+import 'files.dart' show maxImageBytes;
 import 'model_reply.dart';
 import 'pdf_text.dart';
 import 'productivity_tools.dart';
@@ -31,6 +33,14 @@ bool isImageModel(String model) {
       (id.contains('grok') && id.contains('imag'));
 }
 
+bool supportsImageEdit(String model) =>
+    model.toLowerCase().startsWith('gpt-image-');
+
+bool isImageReference(Attachment file) =>
+    const {'image/jpeg', 'image/png', 'image/webp'}.contains(file.mime) &&
+    file.mime == Attachment.imageMime(file.bytes) &&
+    file.bytes.length <= maxImageBytes;
+
 class Mwapi {
   Mwapi(
     this.client,
@@ -49,12 +59,7 @@ class Mwapi {
     Future<void>? abort,
     Duration? timeout,
   }) async {
-    if (!isValidKey(key)) {
-      throw const ChatError(
-        'في مفتاح API الحالي أحرف لا تكون في المفاتيح، مثل حرف عربي. '
-        'احذفه من «المفاتيح» وأضفه من جديد.',
-      );
-    }
+    _validateKey();
     final request =
         http.AbortableRequest(
             body == null ? 'GET' : 'POST',
@@ -74,15 +79,32 @@ class Mwapi {
       request.headers['content-type'] = 'application/json';
       request.bodyBytes = utf8.encode(jsonEncode(body));
     }
+    return _sendRequest(
+      request,
+      path,
+      timeout ??
+          (body == null
+              ? const Duration(seconds: 20)
+              : const Duration(minutes: 3)),
+    );
+  }
+
+  void _validateKey() {
+    if (!isValidKey(key)) {
+      throw const ChatError(
+        'في مفتاح API الحالي أحرف لا تكون في المفاتيح، مثل حرف عربي. '
+        'احذفه من «المفاتيح» وأضفه من جديد.',
+      );
+    }
+  }
+
+  Future<http.StreamedResponse> _sendRequest(
+    http.BaseRequest request,
+    String path,
+    Duration timeout,
+  ) async {
     try {
-      final response = await client
-          .send(request)
-          .timeout(
-            timeout ??
-                (body == null
-                    ? const Duration(seconds: 20)
-                    : const Duration(minutes: 3)),
-          );
+      final response = await client.send(request).timeout(timeout);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         _responseError(
           await http.Response.fromStream(response)
@@ -1090,12 +1112,63 @@ class Mwapi {
     throw const ChatError('بلغ البحث الحد الأقصى لخطوات الأدوات.');
   }
 
-  /// Draws [prompt] with an image model and returns the picture as a reply.
-  Future<Turn> image(String model, String prompt) async {
-    final data = await _request('/v1/images/generations', {
-      'model': model,
-      'prompt': prompt,
-    }, const Duration(minutes: 5));
+  /// Generates an image or edits an explicit reference through the saved gateway.
+  Future<Turn> image(
+    String model,
+    String prompt, {
+    Attachment? reference,
+    Future<void>? abort,
+  }) async {
+    const timeout = Duration(minutes: 5);
+    if (prompt.trim().isEmpty) {
+      throw const ChatError('اكتب وصفاً للصورة أو التعديل.');
+    }
+    if (gateway.protocol == GatewayProtocol.anthropic) {
+      throw const ChatError('اختر بوابة تدعم واجهة الصور.');
+    }
+    final http.StreamedResponse response;
+    if (reference == null) {
+      response = await _send(
+        '/v1/images/generations',
+        {'model': model, 'prompt': prompt},
+        timeout: timeout,
+        abort: abort,
+      );
+    } else {
+      if (!supportsImageEdit(model)) {
+        throw const ChatError('اختر نموذج GPT Image لتعديل صورة مرجعية.');
+      }
+      if (!isImageReference(reference)) {
+        throw const ChatError(
+          'اختر صورة PNG أو JPEG أو WebP بحجم 5 ميغابايت أو أقل.',
+        );
+      }
+      _validateKey();
+      const path = '/v1/images/edits';
+      final extension = reference.mime.split('/').last;
+      final request =
+          http.AbortableMultipartRequest(
+              'POST',
+              gateway.endpoint(path),
+              abortTrigger: abort,
+            )
+            ..followRedirects = false
+            ..headers.addAll({
+              ...gateway.credentials(key),
+              'accept': 'application/json',
+            })
+            ..fields.addAll({'model': model, 'prompt': prompt})
+            ..files.add(
+              http.MultipartFile.fromBytes(
+                'image',
+                reference.bytes,
+                filename: 'reference.$extension',
+                contentType: MediaType.parse(reference.mime),
+              ),
+            );
+      response = await _sendRequest(request, path, timeout);
+    }
+    final data = await _readJson(response, timeout);
     final items = data['data'];
     final first = items is List && items.isNotEmpty ? items.first : null;
     final b64 = first is Json ? first['b64_json'] : null;
@@ -1108,7 +1181,7 @@ class Mwapi {
         throw const ChatError('وصلت صورة غير صالحة من الخدمة.');
       }
     } else if (url is String && Uri.tryParse(url)?.scheme == 'https') {
-      bytes = await _download(Uri.parse(url));
+      bytes = await _download(Uri.parse(url), abort: abort);
     } else {
       throw const ChatError('لم تُرجع الخدمة صورة.');
     }
@@ -1127,7 +1200,7 @@ class Mwapi {
     );
   }
 
-  Future<Uint8List> _download(Uri url) async {
+  Future<Uint8List> _download(Uri url, {Future<void>? abort}) async {
     try {
       var destination = url;
       for (var redirects = 0; redirects <= 4; redirects++) {
@@ -1137,11 +1210,12 @@ class Mwapi {
             destination.authority.contains('@')) {
           throw const ChatError('عنوان تنزيل الصورة غير صالح.');
         }
-        final request = http.Request('GET', destination)
-          ..followRedirects = false
-          ..headers.addAll(
-            gateway.owns(destination) ? gateway.credentials(key) : const {},
-          );
+        final request =
+            http.AbortableRequest('GET', destination, abortTrigger: abort)
+              ..followRedirects = false
+              ..headers.addAll(
+                gateway.owns(destination) ? gateway.credentials(key) : const {},
+              );
         final response = await http.Response.fromStream(
           await client.send(request).timeout(const Duration(minutes: 1)),
         ).timeout(const Duration(minutes: 1));
@@ -1157,6 +1231,8 @@ class Mwapi {
         );
       }
       throw const ChatError('تعذّر تنزيل الصورة بسبب كثرة التحويلات.');
+    } on http.RequestAbortedException {
+      rethrow;
     } on TimeoutException {
       throw const ChatError('انتهت مهلة تنزيل الصورة.');
     } on SocketException {

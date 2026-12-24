@@ -33,6 +33,7 @@ import java.util.Locale
 
 class MainActivity : FlutterActivity() {
     private lateinit var voice: MethodChannel
+    private var workspaceBridge: WorkspaceBridge? = null
     private var firebaseBridge: FirebaseBridge? = null
     private var recognition: SpeechRecognizer? = null
     private var activeListen: Int? = null
@@ -48,6 +49,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        workspaceBridge = WorkspaceBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         firebaseBridge = FirebaseBridge(this, flutterEngine.dartExecutor.binaryMessenger).also { it.register() }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mwapi/app").setMethodCallHandler { call, result ->
             if (call.method != "version") {
@@ -242,6 +244,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        workspaceBridge?.onPermissionResult(requestCode, grantResults)
         firebaseBridge?.onPermissionResult(requestCode)
         if (requestCode != 71) return
         val request = permissionRequest ?: return

@@ -154,6 +154,64 @@ void main() {
   });
 
   test(
+    'image edits send the prompt and reference in one gateway request',
+    () async {
+      final gateway = Gateway.custom(
+        'Images',
+        'https://gateway.example.com/custom/v1',
+        GatewayProtocol.openai,
+      )!;
+      final bytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      );
+      final reference = Attachment(bytes, 'image/png');
+      var requests = 0;
+      final api = Mwapi(
+        MockClient((request) async {
+          requests++;
+          expect(request.url.path, '/custom/v1/images/edits');
+          expect(request.followRedirects, isFalse);
+          expect(
+            request.headers['Authorization'],
+            'Bearer example-gateway-key',
+          );
+          expect(
+            request.headers['content-type'],
+            startsWith('multipart/form-data; boundary='),
+          );
+          final body = latin1.decode(request.bodyBytes);
+          expect(body, contains('name="model"\r\n\r\ngpt-image-test'));
+          expect(body, contains('name="prompt"\r\n\r\nRemove the background'));
+          expect(body, contains('name="image"; filename="reference.png"'));
+          expect(body, contains(latin1.decode(bytes)));
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {'b64_json': base64Encode(bytes)},
+              ],
+            }),
+            200,
+          );
+        }),
+        'example-gateway-key',
+        gateway: gateway,
+      );
+
+      final edited = await api.image(
+        'gpt-image-test',
+        'Remove the background',
+        reference: reference,
+      );
+      expect(edited.attachment!.bytes, bytes);
+      await expectLater(
+        api.image('dall-e-test', 'Remove the background', reference: reference),
+        throwsA(isA<ChatError>()),
+      );
+      expect(requests, 1);
+    },
+  );
+
+  test(
     'image redirects never carry the gateway credential to another origin',
     () async {
       final gateway = Gateway.custom(

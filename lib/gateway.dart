@@ -65,7 +65,7 @@ class Gateway {
     }
     final prefix = uri.path.replaceFirst(RegExp(r'/+$'), '');
     if (RegExp(
-      r'/(?:chat/completions|messages|models|images/generations|usage|responses)$',
+      r'/(?:chat/completions|messages|models|images/(?:generations|edits)|usage|responses)$',
     ).hasMatch(prefix)) {
       return null;
     }

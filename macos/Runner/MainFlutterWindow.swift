@@ -10,6 +10,7 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    WorkspaceBridge.register(flutterViewController.engine.binaryMessenger)
     voiceBridge = VoiceBridge(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()

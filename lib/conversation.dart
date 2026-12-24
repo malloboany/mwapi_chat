@@ -20,6 +20,16 @@ import 'localization.dart';
 import 'account.dart';
 import 'brand.dart';
 import 'chat.dart';
+import 'chat_search.dart';
+import 'conversation_export.dart';
+import 'library_page.dart';
+import 'workspace_library.dart';
+import 'usage_dashboard.dart';
+import 'backup_page.dart';
+import 'backup_store.dart';
+import 'scheduled_tasks.dart';
+import 'scheduled_tasks_page.dart';
+import 'model_comparison.dart';
 import 'drawing.dart';
 import 'files.dart';
 import 'history.dart';
@@ -76,9 +86,33 @@ class Conversation extends StatefulWidget {
 class _ConversationState extends State<Conversation>
     with WidgetsBindingObserver {
   final draft = TextEditingController();
-  final scroller = ScrollController();
+  final scroller = ScrollController(keepScrollOffset: false);
+  final matchedSliver = GlobalKey();
+  int? focusIndex;
+  final checkedBudgets = <String, DateTime>{};
+
   final scaffoldKey = GlobalKey<ScaffoldState>();
   final picker = ImagePicker();
+  Timer? scheduleTimer;
+  late final ScheduledRunner scheduleRunner = ScheduledRunner(
+    () async => ScheduledTaskStore((await widget.history).db),
+    widget.client,
+    () => ring,
+    (task, success) {
+      if (!mounted) return;
+      final message = task.target == null
+          ? '${context.tr('حان موعد مهمة مجدولة.')} ${task.title}'
+          : context.tr(
+              success
+                  ? 'أصبح التقرير المجدول جاهزاً.'
+                  : 'تعذّر إعداد التقرير المجدول.',
+            );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    },
+    onUsage: (target, reply) =>
+        unawaited(recordUsage(target.keyId, target.model, reply)),
+  );
   VoiceService? voice;
   VoiceService get speech =>
       voice ??= VoiceService(onText: receiveSpeech, onError: speechError);
@@ -141,6 +175,7 @@ class _ConversationState extends State<Conversation>
   bool get locked => working || loading;
   bool get awaitingReply => turns.isNotEmpty && turns.last.role == 'user';
   bool get imaging => isImageModel(model);
+  bool get canEditImage => supportsImageEdit(model);
   Keyring get ring => widget.keys;
   ApiKey get key => ring.active!;
 
@@ -150,6 +185,13 @@ class _ConversationState extends State<Conversation>
     WidgetsBinding.instance.addObserver(this);
     restore();
     loadModels();
+    scheduleTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      unawaited(checkSchedules());
+      unawaited(checkBudgets());
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) checkSchedules(refreshNotifications: true);
+    });
   }
 
   @override
@@ -187,6 +229,8 @@ class _ConversationState extends State<Conversation>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    scheduleTimer?.cancel();
+    scheduleRunner.dispose();
     voice?.dispose();
     stopReply();
     draft.dispose();
@@ -196,6 +240,8 @@ class _ConversationState extends State<Conversation>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    scheduleRunner.foreground = state == AppLifecycleState.resumed;
+    if (scheduleRunner.foreground) checkSchedules(refreshNotifications: true);
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       endVoiceMode();
@@ -581,6 +627,7 @@ class _ConversationState extends State<Conversation>
     activeAssistant = null;
     projectId = project;
     turns = [];
+    focusIndex = null;
     attachment = null;
     unsavedReply = null;
     streamedText = '';
@@ -625,7 +672,7 @@ class _ConversationState extends State<Conversation>
     if (assistant != null && !privateChat) Telemetry.event('assistant_started');
   }
 
-  Future<void> openThread(Thread thread) async {
+  Future<void> openThread(Thread thread, {int? turnId}) async {
     closeDrawer();
     if (locked || unsavedReply != null) return;
     endVoiceMode();
@@ -638,10 +685,14 @@ class _ConversationState extends State<Conversation>
         current = thread;
         activeAssistant = thread.assistant;
         turns = items;
+        final matched = turnId == null
+            ? -1
+            : items.indexWhere((turn) => turn.id == turnId);
+        focusIndex = matched < 0 ? null : matched;
         model = thread.model;
       });
       await follow(thread);
-      scrollDown();
+      if (focusIndex == null) scrollDown();
     } catch (_) {
       if (mounted) setState(() => error = 'تعذّرت قراءة المحادثة.');
     } finally {
@@ -733,33 +784,35 @@ class _ConversationState extends State<Conversation>
 
   Future<void> attach() async {
     final generation = conversationGeneration;
-    final file = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.photo_library_outlined),
-                title: Text(context.tr('صورة من المعرض')),
-                onTap: () => Navigator.pop(context, false),
-              ),
-              ListTile(
-                leading: const Icon(Icons.attach_file_rounded),
-                title: Text(context.tr('ملف')),
-                subtitle: Text(
-                  context.tr('PDF أو Word أو Excel أو CSV أو نص أو صورة'),
+    final file = imaging
+        ? false
+        : await showModalBottomSheet<bool>(
+            context: context,
+            showDragHandle: true,
+            builder: (context) => SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.photo_library_outlined),
+                      title: Text(context.tr('صورة من المعرض')),
+                      onTap: () => Navigator.pop(context, false),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.attach_file_rounded),
+                      title: Text(context.tr('ملف')),
+                      subtitle: Text(
+                        context.tr('PDF أو Word أو Excel أو CSV أو نص أو صورة'),
+                      ),
+                      onTap: () => Navigator.pop(context, true),
+                    ),
+                  ],
                 ),
-                onTap: () => Navigator.pop(context, true),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
+            ),
+          );
     if (file == null ||
         !mounted ||
         locked ||
@@ -770,10 +823,14 @@ class _ConversationState extends State<Conversation>
     try {
       final picked = file ? await widget.pickFile() : await pickPhoto();
       if (picked != null && mounted) {
-        setState(() {
-          attachment = picked;
-          error = null;
-        });
+        if (imaging) {
+          useImageReference(picked);
+        } else {
+          setState(() {
+            attachment = picked;
+            error = null;
+          });
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -788,6 +845,17 @@ class _ConversationState extends State<Conversation>
     } finally {
       if (mounted) setState(() => working = false);
     }
+  }
+
+  void useImageReference(Attachment file) {
+    setState(() {
+      if (!isImageReference(file)) {
+        error = 'اختر صورة PNG أو JPEG أو WebP بحجم 5 ميغابايت أو أقل.';
+        return;
+      }
+      attachment = file;
+      error = null;
+    });
   }
 
   Future<Attachment?> pickPhoto() async {
@@ -1140,6 +1208,285 @@ class _ConversationState extends State<Conversation>
     return allowed;
   }
 
+  Future<void> openChatSearch() async {
+    closeDrawer();
+    if (locked || storageFailed || unsavedReply != null) return;
+    endVoiceMode();
+    try {
+      final store = await widget.history;
+      if (!mounted) return;
+      final hit = await Navigator.push<ChatSearchHit>(
+        context,
+        MaterialPageRoute(
+          builder: (screen) => ChatSearchPage(
+            store,
+            projects: projects,
+            onFavorite: (hit) => saveFavorite(
+              screen,
+              WorkspaceLibrary(store.db),
+              title: hit.thread.title,
+              body: hit.excerpt,
+              threadId: hit.thread.id,
+              turnId: hit.turnId,
+            ),
+          ),
+        ),
+      );
+      if (hit != null && mounted) {
+        await openThread(hit.thread, turnId: hit.turnId);
+      }
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذّر البحث في المحادثات.');
+    }
+  }
+
+  Future<void> openComparison() async {
+    closeDrawer();
+    if (locked) return;
+    endVoiceMode();
+    final store = await widget.history.then<History?>(
+      (store) => store,
+      onError: (Object _) => null,
+    );
+    if (!mounted) return;
+    WorkspaceLibrary? library;
+    try {
+      if (store != null) library = WorkspaceLibrary(store.db);
+    } catch (_) {
+      // Comparisons can run without a local database.
+    }
+    final thread = await Navigator.push<Thread>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ModelComparisonPage(
+          keys: ring,
+          client: widget.client,
+          library: library,
+          onContinue: store == null || library == null
+              ? null
+              : (question, reply, target) => store.continueComparison(
+                  question,
+                  reply,
+                  target.keyId,
+                  target.model,
+                ),
+          onUsage: (target, reply) =>
+              unawaited(recordUsage(target.keyId, target.model, reply)),
+        ),
+      ),
+    );
+    if (thread != null && mounted) {
+      await refreshWorkspace();
+      await openThread(thread);
+    }
+  }
+
+  Future<void> openFavorites() async {
+    closeDrawer();
+    if (locked || storageFailed || unsavedReply != null) return;
+    endVoiceMode();
+    try {
+      final store = await widget.history;
+      if (!mounted) return;
+      final item = await Navigator.push<LibraryItem>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => FavoritesPage(WorkspaceLibrary(store.db)),
+        ),
+      );
+      if (item?.threadId == null || !mounted) return;
+      final thread = (await store.threads())
+          .where((thread) => thread.id == item!.threadId)
+          .firstOrNull;
+      if (thread != null && mounted) {
+        await openThread(thread, turnId: item!.turnId);
+      }
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذّر فتح المفضلة.');
+    }
+  }
+
+  Future<void> bookmarkTurn(int index) async {
+    final thread = current;
+    if (thread == null || temporary) return;
+    try {
+      final store = await widget.history;
+      final turn = turns[index];
+      final id =
+          turn.id ??
+          (await store.db.query(
+                'turns',
+                columns: ['id'],
+                where: 'chat = ?',
+                whereArgs: [thread.id],
+                orderBy: 'id',
+                limit: 1,
+                offset: index,
+              )).firstOrNull?['id']
+              as int?;
+      if (id == null || !mounted || current?.id != thread.id) return;
+      await saveFavorite(
+        context,
+        WorkspaceLibrary(store.db),
+        title: thread.title,
+        body: turn.text.isNotEmpty
+            ? turn.text
+            : turn.attachment?.name ?? context.tr('ملف'),
+        threadId: thread.id,
+        turnId: id,
+      );
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذّر حفظ العنصر.');
+    }
+  }
+
+  Future<void> exportCurrent() => showConversationExport(
+    context,
+    current?.title ?? context.tr('محادثة مؤقتة'),
+    [
+      for (final turn in turns)
+        (
+          label: context.tr(turn.role == 'user' ? 'أنت' : 'المساعد'),
+          turn: turn,
+        ),
+    ],
+  );
+
+  Future<void> openUsageDashboard() async {
+    closeDrawer();
+    try {
+      final store = await widget.history;
+      if (!mounted) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => UsageDashboard(
+            ledger: UsageLedger(store.db),
+            ring: ring,
+            client: widget.client,
+          ),
+        ),
+      );
+      if (mounted) {
+        checkedBudgets.clear();
+        unawaited(checkBudgets());
+      }
+    } catch (_) {
+      if (mounted) setState(() => error = 'تعذّر جلب بيانات الاستخدام.');
+    }
+  }
+
+  Future<void> recordUsage(String keyId, String usedModel, Turn reply) async {
+    try {
+      final ledger = UsageLedger((await widget.history).db);
+      await ledger.record(keyId, usedModel, reply);
+      if (mounted) unawaited(checkBudgets(keyId: keyId));
+    } catch (_) {
+      // A usage statistic must not prevent saving the reply.
+    }
+  }
+
+  Future<void> checkBudgets({String? keyId}) async {
+    if (!mounted || storageFailed || !scheduleRunner.foreground) return;
+    try {
+      final ledger = UsageLedger((await widget.history).db);
+      final budgets = await ledger.budgets();
+      for (final entry in budgets.entries) {
+        if (!mounted) break;
+        if (keyId != null && keyId != entry.key) continue;
+        final selected = ring.byId(entry.key);
+        if (selected == null || !selected.gateway.supportsUsage) continue;
+        final now = DateTime.now();
+        final previous = checkedBudgets[selected.id];
+        if (previous != null &&
+            now.difference(previous) < const Duration(minutes: 5)) {
+          continue;
+        }
+        checkedBudgets[selected.id] = now;
+        try {
+          final cost = dailyGatewayCost(
+            await Mwapi(
+              widget.client,
+              selected.secret,
+              gateway: selected.gateway,
+            ).usage(),
+          );
+          if (cost != null &&
+              mounted &&
+              await ledger.claimAlert(selected.id, cost) &&
+              mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  '${context.tr('بلغ المفتاح حد الميزانية اليومية.')} ${selected.name} · ${cost.toStringAsFixed(2)} USD',
+                ),
+              ),
+            );
+          }
+        } catch (_) {
+          // The next check can retry a temporarily unavailable gateway.
+        }
+      }
+    } catch (_) {
+      // Storage can be unavailable on a temporary-only session.
+    }
+  }
+
+  Future<void> checkSchedules({bool refreshNotifications = false}) async {
+    if (!mounted || storageFailed) return;
+    try {
+      final store = ScheduledTaskStore((await widget.history).db);
+      if (!mounted) return;
+      await scheduleRunner.check();
+      if (!refreshNotifications || !mounted) return;
+      final body = context.tr('حان موعد مهمة مجدولة. افتح التطبيق لمتابعتها.');
+      for (final task in await store.list()) {
+        await TaskNotifications.schedule(task, 'MWAPI Chat', body);
+      }
+    } catch (_) {
+      // Settings and the task list expose failures when the user manages tasks.
+    }
+  }
+
+  Future<void> openScheduledTasks() async {
+    closeDrawer();
+    if (locked || storageFailed) return;
+    endVoiceMode();
+    final store = ScheduledTaskStore((await widget.history).db);
+    if (!mounted) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ScheduledTasksPage(
+          store: store,
+          runner: scheduleRunner,
+          keys: ring,
+          client: widget.client,
+        ),
+      ),
+    );
+  }
+
+  Future<void> openBackup() async {
+    if (locked || storageFailed || unsavedReply != null) return;
+    final store = BackupStore((await widget.history).db);
+    if (!mounted) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BackupPage(
+          store: store,
+          client: widget.client,
+          onRestored: () async {
+            if (!mounted) return;
+            setState(() => resetConversation(home: true));
+            await refreshWorkspace();
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> openSettings() async {
     closeDrawer();
     if (locked) return;
@@ -1150,6 +1497,7 @@ class _ConversationState extends State<Conversation>
         builder: (_) => SettingsPage(
           openMemory: memorySettings,
           openPrompts: openPromptLibrary,
+          openBackup: openBackup,
           openAssistantSettings: openAssistantSettings,
           openKeys: openKeys,
           openGateways: openGatewaySettings,
@@ -1482,9 +1830,23 @@ class _ConversationState extends State<Conversation>
         return;
       }
     }
-    if (imaging && !awaitingReply && attachment != null) {
-      setState(() => error = 'نماذج الصور تأخذ وصفاً نصياً فقط. أزل المرفق.');
-      return;
+    if (imaging && unsavedReply == null) {
+      final prompt = awaitingReply ? turns.last.text : draft.text;
+      final reference = awaitingReply ? turns.last.attachment : attachment;
+      final String? problem;
+      if (prompt.trim().isEmpty) {
+        problem = 'اكتب وصفاً للصورة أو التعديل.';
+      } else if (reference != null && !canEditImage) {
+        problem = 'اختر نموذج GPT Image لتعديل صورة مرجعية.';
+      } else if (reference != null && !isImageReference(reference)) {
+        problem = 'اختر صورة PNG أو JPEG أو WebP بحجم 5 ميغابايت أو أقل.';
+      } else {
+        problem = null;
+      }
+      if (problem != null) {
+        setState(() => error = problem);
+        return;
+      }
     }
     if (unsavedReply == null && !await confirmGatewayChange()) return;
     if (!mounted || locked || generation != conversationGeneration || onHome) {
@@ -1516,7 +1878,8 @@ class _ConversationState extends State<Conversation>
       }
       if (!awaitingReply) {
         final file = attachment;
-        if (file != null &&
+        if (!imaging &&
+            file != null &&
             (file.isImage || file.isPdf) &&
             ocrRequest.hasMatch(draft.text)) {
           final abort = Completer<void>();
@@ -1551,7 +1914,16 @@ class _ConversationState extends State<Conversation>
       if (unsavedReply != null) {
         reply = unsavedReply!;
       } else if (imaging) {
-        reply = await api.image(model, turns.last.text);
+        final abort = Completer<void>();
+        setState(() => replyAbort = abort);
+        final prompt = turns.last;
+        reply = await api.image(
+          model,
+          prompt.text,
+          reference: prompt.attachment,
+          abort: abort.future,
+        );
+        if (abort.isCompleted) throw http.RequestAbortedException();
       } else {
         final abort = Completer<void>();
         setState(() => replyAbort = abort);
@@ -1567,7 +1939,10 @@ class _ConversationState extends State<Conversation>
       await append(reply);
       unsavedReply = null;
       completedReply = reply;
-      if (!temporary) Telemetry.event('chat_completed');
+      if (!temporary) {
+        Telemetry.event('chat_completed');
+        unawaited(recordUsage(key.id, model, completedReply));
+      }
     } on http.RequestAbortedException {
       if (mounted) {
         final partial = streamedText;
@@ -1651,6 +2026,71 @@ class _ConversationState extends State<Conversation>
   String? projectName(int? id) =>
       projects.where((project) => project.id == id).firstOrNull?.name;
 
+  Widget messageList(bool busy) {
+    final count = turns.length + (streamedText.isEmpty ? 0 : 1);
+    Widget bubble(BuildContext context, int index) {
+      if (index >= turns.length) {
+        return _Bubble(Turn('assistant', streamedText), streaming: true);
+      }
+      final turn = turns[index];
+      final result = _Bubble(
+        turn,
+        key: ValueKey((conversationGeneration, index)),
+        revisionStore: (block) => revisionStore(index, block),
+        onSpeak: busy ? null : () => playVoice(turn.text),
+        onImageReference: !busy && canEditImage && !awaitingReply
+            ? useImageReference
+            : null,
+        onBranch: busy || temporary ? null : () => branchAt(index),
+        onBookmark: busy || temporary ? null : () => bookmarkTurn(index),
+        onEdit: busy || temporary || turn.role != 'user'
+            ? null
+            : () => branchAt(index, edit: true),
+        onRegenerate: busy || temporary || turn.role != 'assistant'
+            ? null
+            : () => branchAt(index, regenerate: true),
+      );
+      if (index != focusIndex) return result;
+      final colors = Theme.of(context).colorScheme;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.tertiaryContainer.withValues(alpha: .6),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colors.tertiary),
+        ),
+        child: Padding(padding: const EdgeInsets.all(6), child: result),
+      );
+    }
+
+    const padding = EdgeInsets.fromLTRB(14, 16, 14, 8);
+    if (focusIndex case final focus?) {
+      return Padding(
+        padding: padding,
+        child: CustomScrollView(
+          controller: scroller,
+          center: matchedSliver,
+          slivers: [
+            SliverList.builder(
+              itemCount: focus,
+              itemBuilder: (context, i) => bubble(context, focus - i - 1),
+            ),
+            SliverList.builder(
+              key: matchedSliver,
+              itemCount: count - focus,
+              itemBuilder: (context, i) => bubble(context, focus + i),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      controller: scroller,
+      padding: padding,
+      itemCount: count,
+      itemBuilder: bubble,
+    );
+  }
+
   List<Widget> navigationItems(BuildContext context, {required bool busy}) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -1667,6 +2107,38 @@ class _ConversationState extends State<Conversation>
         style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
         icon: const Icon(Icons.visibility_off_outlined),
         label: Text(context.tr('محادثة مؤقتة · Incognito')),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          ActionChip(
+            avatar: const Icon(Icons.search),
+            label: Text(context.tr('البحث في المحادثات')),
+            onPressed: busy || storageFailed ? null : openChatSearch,
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.compare_arrows),
+            label: Text(context.tr('مقارنة النماذج')),
+            onPressed: busy ? null : openComparison,
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.bookmark_outline),
+            label: Text(context.tr('المفضلة')),
+            onPressed: busy || storageFailed ? null : openFavorites,
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.bar_chart_outlined),
+            label: Text(context.tr('لوحة الاستخدام والميزانية')),
+            onPressed: busy || storageFailed ? null : openUsageDashboard,
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.event_repeat_outlined),
+            label: Text(context.tr('المهام المجدولة')),
+            onPressed: busy || storageFailed ? null : openScheduledTasks,
+          ),
+        ],
       ),
       if (widget.assistantConfig.assistants.isNotEmpty) ...[
         const SizedBox(height: 16),
@@ -1823,6 +2295,12 @@ class _ConversationState extends State<Conversation>
               icon: const Icon(Icons.settings_outlined),
               onPressed: locked ? null : openSettings,
             ),
+            if (!onHome && turns.isNotEmpty)
+              IconButton(
+                tooltip: context.tr('تصدير المحادثة'),
+                icon: const Icon(Icons.download_outlined),
+                onPressed: busy ? null : exportCurrent,
+              ),
             if (current != null && projects.isNotEmpty)
               IconButton(
                 tooltip: context.tr('نقل المحادثة إلى مشروع'),
@@ -2058,53 +2536,7 @@ class _ConversationState extends State<Conversation>
                               ? const Center(child: CircularProgressIndicator())
                               : turns.isEmpty
                               ? _Welcome(imaging: imaging)
-                              : ListView.builder(
-                                  controller: scroller,
-                                  padding: const EdgeInsets.fromLTRB(
-                                    14,
-                                    16,
-                                    14,
-                                    8,
-                                  ),
-                                  itemCount:
-                                      turns.length +
-                                      (streamedText.isEmpty ? 0 : 1),
-                                  itemBuilder: (_, i) => i < turns.length
-                                      ? _Bubble(
-                                          turns[i],
-                                          key: ValueKey((
-                                            conversationGeneration,
-                                            i,
-                                          )),
-                                          revisionStore: (block) =>
-                                              revisionStore(i, block),
-                                          onSpeak: busy
-                                              ? null
-                                              : () => playVoice(turns[i].text),
-                                          onBranch: busy || temporary
-                                              ? null
-                                              : () => branchAt(i),
-                                          onEdit:
-                                              busy ||
-                                                  temporary ||
-                                                  turns[i].role != 'user'
-                                              ? null
-                                              : () => branchAt(i, edit: true),
-                                          onRegenerate:
-                                              busy ||
-                                                  temporary ||
-                                                  turns[i].role != 'assistant'
-                                              ? null
-                                              : () => branchAt(
-                                                  i,
-                                                  regenerate: true,
-                                                ),
-                                        )
-                                      : _Bubble(
-                                          Turn('assistant', streamedText),
-                                          streaming: true,
-                                        ),
-                                ),
+                              : messageList(busy),
                         ),
                         if (voiceMode || listening || speaking)
                           Padding(
@@ -2367,8 +2799,13 @@ class _ConversationState extends State<Conversation>
                                     crossAxisAlignment: CrossAxisAlignment.end,
                                     children: [
                                       IconButton(
-                                        tooltip: context.tr('إرفاق'),
-                                        onPressed: locked || imaging
+                                        tooltip: context.tr(
+                                          imaging
+                                              ? 'إرفاق صورة مرجعية'
+                                              : 'إرفاق',
+                                        ),
+                                        onPressed:
+                                            locked || (imaging && !canEditImage)
                                             ? null
                                             : attach,
                                         icon: const Icon(
@@ -2402,7 +2839,9 @@ class _ConversationState extends State<Conversation>
                                           decoration: InputDecoration(
                                             hintText: context.tr(
                                               imaging
-                                                  ? 'صف الصورة…'
+                                                  ? (attachment == null
+                                                        ? 'صف الصورة…'
+                                                        : 'صف التعديل…')
                                                   : 'اكتب رسالتك…',
                                             ),
                                             filled: false,
@@ -2572,14 +3011,17 @@ class _Bubble extends StatelessWidget {
     this.streaming = false,
     this.onSpeak,
     this.onBranch,
+    this.onBookmark,
     this.onEdit,
     this.onRegenerate,
+    this.onImageReference,
     this.revisionStore,
   });
   final ArtifactRevisionStore? Function(int)? revisionStore;
   final Turn turn;
   final bool streaming;
-  final VoidCallback? onSpeak, onBranch, onEdit, onRegenerate;
+  final VoidCallback? onSpeak, onBranch, onBookmark, onEdit, onRegenerate;
+  final ValueChanged<Attachment>? onImageReference;
   @override
   Widget build(BuildContext context) {
     final user = turn.role == 'user';
@@ -2667,6 +3109,12 @@ class _Bubble extends StatelessWidget {
                 ),
               ),
               ImageActions(() async => photo.bytes),
+              if (onImageReference != null && isImageReference(photo))
+                TextButton.icon(
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(context.tr('استخدم كصورة مرجعية')),
+                  onPressed: () => onImageReference!(photo),
+                ),
             ],
             if (turn.text.isNotEmpty)
               user
@@ -2787,6 +3235,13 @@ class _Bubble extends StatelessWidget {
                             )
                           : const SizedBox.shrink(),
                     ),
+                    if (onBookmark != null)
+                      IconButton(
+                        tooltip: context.tr('حفظ في المفضلة'),
+                        onPressed: onBookmark,
+                        icon: const Icon(Icons.bookmark_add_outlined, size: 20),
+                        color: muted,
+                      ),
                     if (onBranch != null)
                       IconButton(
                         tooltip: context.tr('إنشاء فرع هنا'),

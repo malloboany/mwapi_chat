@@ -63,7 +63,13 @@ Each service requires its own key. The app keeps the gateway associated with the
 | Gateways and multiple API keys | Select compatible services or a custom Base URL, and name, add, rename and switch between keys |
 | AI chat | Choose a model, stream replies, stop requests, retry and copy formatted answers |
 | Attachments | Send photos, PDFs, Word documents and supported text files |
-| Image generation and drawings | Generate images with compatible models, render SVG drawings, save and share them |
+| Image generation and editing | Generate images from a prompt, edit a reference with GPT Image, and render SVG drawings |
+| Chat search | Filter saved chats by project, model or date and open the matching message |
+| Model comparison | Ask two to four models, save the comparison, or continue from a selected reply |
+| Favorites and export | Tag saved messages and reports, and export chats and comparisons to Markdown or PDF |
+| Usage and budgets | See local usage by key and model, and track gateway-supplied daily costs |
+| Scheduled tasks | Schedule reminders and reports locally or run reports on an optional self-hosted worker |
+| Backup and sync | Export or restore encrypted backups and merge compatible changes over WebDAV |
 | Web search | Search and read public web pages with source links in replies |
 | Deep Research | Plan several research queries, read independent sources and synthesize a cited report |
 | File retrieval and analysis | Retrieve relevant document passages, analyze CSV/TSV and Excel tables, and inspect local references |
@@ -114,11 +120,37 @@ The general file limit is 10 MB. Legacy `.xls` and `.doc`, PowerPoint, archives,
 - Temporary (Incognito) chats keep their turns, attachments and replies in the running app only. They do not read or update saved memory, in general chats or projects. A temporary project chat can still use that project's instructions and shared files. Returning home, opening another chat or closing the app discards the temporary conversation. The selected API gateway and any enabled web tools still receive the applicable request data.
 - Streaming uses server-sent events (SSE) where supported. Regular JSON responses also work. Stop a request during generation or web search to retain a partial reply. In regular chats, your messages stay in the history if a connection fails. A stream that only sends keepalive pings times out after five minutes without model events. You can retry with streaming or select a retry without streaming to request a regular JSON response. Each retry may incur another charge. Debug builds log request phases, timing and event counts without logging conversation or credential values.
 
-#### Image generation and SVG drawings
+#### Image generation, editing and SVG drawings
 
 - Supported image-model IDs include `gpt-image-*`, `dall-e-*` and Grok image models. These generate an image through `POST /v1/images/generations` and require a gateway exposing a compatible image-generation endpoint. On MWAPI, use an OpenAI or Grok group with image-generation permissions.
+- With a `gpt-image-*` model selected, attach one PNG, JPEG or WebP reference up to 5 MB and describe the edit. You can also reuse a generated image via **Use as reference image**. The app sends a multipart request to the selected gateway’s `POST /v1/images/edits` endpoint. Check model and edit endpoint access with your gateway. [OpenAI Images API](https://developers.openai.com/api/reference/resources/images/methods/edit)
 - Generated images appear in the chat with save and share controls, and are retained in regular conversation history. Later model requests contain a text placeholder for each generated image.
 - SVG code returned in a reply can be rendered as a drawing. View its original code, share it or save it as a PNG with a white background. Saving may require photo or storage permissions depending on the platform.
+
+#### Chat search and model comparison
+
+- Open **Chat search** from Home or the sidebar. Search saved titles and both user and assistant messages locally, including conversations in projects. Matches support English case and common Arabic letter and diacritic variants. Filter by project, model ID, or the conversation’s last-updated date. Search shows up to 100 previews and opens a match at the highlighted message when one exists. Attachment contents and temporary chats are outside the search.
+- Open **Compare models**, select two to four text models with their saved keys, and enter a question. Replies arrive independently and display side by side on wider screens. Each selected gateway receives the question and may bill one request. Save a comparison to reopen it from the history button on the comparison screen. Continue from a reply to create a saved thread with the original question, the chosen reply, and its model and saved key. A restored comparison can be opened and exported even when its original key is unavailable.
+
+#### Favorites, export and budgets
+
+- Save a message, search result, or report from its bookmark action. Open **Favorites** to browse and filter by tags. Linked chat bookmarks open the original conversation or message. Deleting a conversation removes its linked bookmarks.
+- Export chats and comparisons to Markdown or PDF from their export action. Source links are optional. For chat attachments, the ZIP contains the document and attached or generated files. Extracted Word and Excel inputs are packaged as text and JSON respectively. The ZIP allows up to 25 MB of uncompressed content and PDF uses the existing native 40-page renderer.
+- Open **Usage and budgets** for counts and returned tokens by key and model on this device. The ledger counts successful app operations and omits temporary chats. Where Sub2API exposes a daily USD cost, set a daily budget for that key. The app checks configured budgets while active, limits gateway polling to once every five minutes per key and shows one in-app alert per day when the threshold is reached. Gateway cost data can include requests made outside the app.
+
+#### Scheduled tasks
+
+Open **Scheduled tasks** from Home or the sidebar. Set a date and time and choose once, daily or weekly. For a model report, enter a prompt and select a text model and its saved key. The app keeps the latest successful report and last run status. You can run reports on demand from the task menu. Up to 12 tasks can be saved on a device.
+
+Reports run when the app is active. On return, each overdue schedule runs once and advances to its next occurrence. Enable system reminders to queue up to four upcoming alerts per active schedule on Android, iOS and macOS. Opening the app refreshes the reminder queue. The operating system controls delivery timing and Android may clear pending alarms on restart. Firebase setup is optional for these local reminders.
+
+For reports that must run while the app is closed, open **Scheduled tasks → Server reports** and connect your self-hosted worker over HTTPS. Server jobs are separate from device jobs. The server stores prompts and the latest successful report, uses its own configured gateway key, and polls due jobs through your cron or system timer. Daily and weekly server schedules repeat at fixed 24-hour and 168-hour intervals. Optional report completion push on Android and iOS uses Firebase with explicit opt-in per job. See the [report worker setup](services/reports/README.md).
+
+#### Encrypted backup and WebDAV sync
+
+- Open **Settings → Backup and sync**, generate or paste a recovery key and export a `.mwbackup` file. Save the recovery key separately and enter it when restoring. The app encrypts and authenticates snapshots on the device with AES-256-GCM. A snapshot supports up to 32 MB of serialized data.
+- A snapshot contains saved chats, attachments, projects, memories, prompt templates, artifact revisions, favorites and saved comparisons. API keys, MCP credentials, temporary chats, scheduled tasks, unsaved comparisons, usage and budget records, report service tokens and device preferences are outside the snapshot. Restoring from a file replaces the backed-up data after confirmation.
+- For cross-device sync, use the same recovery key and full HTTPS file URL on both devices, such as `https://example.com/dav/mwapi.mwbackup`. The WebDAV folder must already exist. The server must support GET, conditional PUT and a strong ETag, with optional Basic authentication. Select **Sync now** on each device. The app transfers encrypted snapshots and merges independent changes after the devices have established a shared version. Independently created records with colliding IDs are reassigned with their references. Concurrent appends to an otherwise unchanged chat can also merge when the chat has no position-based artifact revisions. Overlapping changes the app cannot safely combine still require choosing a full copy. The merge baseline stores row digests locally. The app can restore earlier v1 backups and writes v2 backups for the expanded data set.
 
 #### Web search and live tools
 
@@ -178,6 +210,7 @@ For Sub2API connections, Settings → Balance and usage fetches `GET /v1/usage` 
 | `POST /v1/messages` | Claude-compatible chat, attachments, streaming and tools |
 | `POST /v1/chat/completions` | OpenAI-compatible chat, attachments, streaming and tools |
 | `POST /v1/images/generations` | Generate images using supported models |
+| `POST /v1/images/edits` | Edit one reference image using GPT Image and a compatible gateway |
 | `GET /v1/usage` | Retrieve key balance, limits and usage |
 
 In Sub2API automatic mode the client uses Messages first and switches to Chat Completions for a model when the gateway explicitly rejects the Messages route for its group. It remembers that choice for the running client. Explicit OpenAI mode uses Chat Completions with Bearer authentication, while explicit Anthropic mode uses Messages with `x-api-key`. Other providers receive the same operation paths relative to their configured API Base URL. Model-generated text, conversation context, attachments and optional tool results travel through the gateway. Routing, model access and billing are determined by the service.
@@ -300,7 +333,13 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 | البوابات ومفاتيح API متعددة | اختيار خدمة متوافقة أو عنوان مخصص وإضافة المفاتيح وتسميتها وإدارتها والتبديل بينها |
 | المحادثات | اختيار النموذج والبث المباشر والإيقاف وإعادة الطلب ونسخ الردود المنسّقة |
 | المرفقات | إرسال الصور وملفات PDF وWord والملفات النصية المدعومة |
-| توليد الصور والرسم | توليد الصور وعرض رسومات SVG وحفظها ومشاركتها |
+| توليد الصور وتعديلها | توليد صورة من برومبت وتعديل صورة مرجعية بنموذج GPT Image وعرض رسومات SVG |
+| البحث في المحادثات | فلترة المحادثات حسب المشروع أو النموذج أو التاريخ وفتح الرسالة المطابقة مباشرة |
+| مقارنة النماذج | طرح السؤال على نموذجين إلى أربعة وحفظ المقارنة أو المتابعة من إجابة مختارة |
+| المفضلة والتصدير | تنظيم الرسائل والتقارير بالوسوم وتصدير المحادثات والمقارنات إلى Markdown أو PDF |
+| الاستخدام والميزانية | عرض الاستخدام المحلي حسب المفتاح والنموذج ومتابعة التكلفة اليومية من البوابة |
+| المهام المجدولة | جدولة التذكيرات والتقارير محلياً أو تشغيل التقارير عبر خدمة ذاتية الاستضافة |
+| النسخ الاحتياطي والمزامنة | تصدير النسخ المشفّرة واستعادتها ودمج التغييرات المتوافقة عبر WebDAV |
 | البحث في الإنترنت | البحث وقراءة صفحات الويب العامة مع إرفاق روابط المصادر |
 | البحث المتعمّق | تخطيط عدة استعلامات وقراءة مصادر مستقلة وإعداد تقرير موثّق |
 | استرجاع الملفات وتحليلها | استرجاع المقاطع المناسبة من المستندات وتحليل CSV وTSV وExcel وعرض المراجع المحلية |
@@ -351,11 +390,37 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 - تحتفظ المحادثات المؤقتة (Incognito) بالرسائل والمرفقات والردود أثناء تشغيل التطبيق فقط. لا تقرأ الذاكرة المحفوظة أو تحدّثها، سواء في المحادثات العامة أو المشاريع. تستطيع محادثة المشروع المؤقتة استخدام تعليمات المشروع وملفاته المشتركة. تُحذف المحادثة المؤقتة عند العودة للرئيسية أو فتح محادثة أخرى أو إغلاق التطبيق. تستقبل بوابة API المختارة وأدوات الويب المفعّلة بيانات الطلب اللازمة كالمعتاد.
 - تظهر الردود تدريجياً عبر SSE عند دعمه. يدعم التطبيق أيضاً الردود بصيغة JSON العادية. يمكن إيقاف الطلب أثناء الرد أو البحث والاحتفاظ بالإجابة الجزئية. في المحادثات العادية تبقى رسالتك محفوظة عند انقطاع الاتصال. ينتهي انتظار البث بعد خمس دقائق متواصلة دون أحداث من النموذج حتى لو استمرت نبضات الاتصال. يمكنك إعادة الطلب مع البث أو اختيار إعادة الطلب بدون بث للحصول على استجابة JSON عادية. قد تُحتسب كل إعادة طلب كطلب جديد. تسجل نسخ التطوير مراحل الطلب وتوقيته وعدد أحداث البث دون تسجيل محتوى المحادثة أو قيم بيانات الاعتماد.
 
-#### توليد الصور ورسومات SVG
+#### توليد الصور وتعديلها ورسومات SVG
 
 - تدعم ميزة توليد الصور معرّفات مثل `gpt-image-*` و`dall-e-*` ونماذج صور Grok عبر `POST /v1/images/generations`، بشرط أن توفر البوابة مسار توليد صور متوافقاً. في MWAPI يلزم مفتاح من مجموعة OpenAI أو Grok تتيح توليد الصور.
+- اختر نموذجاً يبدأ معرّفه بـ `gpt-image-`، ثم أرفق صورة مرجعية واحدة بصيغة PNG أو JPEG أو WebP حتى 5 ميغابايت واكتب التعديل المطلوب. يمكنك استخدام صورة مولّدة بالضغط على **استخدم كصورة مرجعية**. يرسل التطبيق الطلب بصيغة multipart عبر مسار `POST /v1/images/edits` لدى البوابة المختارة. تحقّق من إتاحة النموذج ومسار التعديل لدى بوابتك. [واجهة الصور من OpenAI](https://developers.openai.com/api/reference/resources/images/methods/edit)
 - تظهر الصور الناتجة في المحادثة مع أزرار الحفظ والمشاركة، وتُحفظ في سجل المحادثات العادية. تُستبدل الصورة المولّدة في سياق الطلبات اللاحقة بوصف نصي يشير إلى وجودها.
 - يعرض التطبيق كود SVG الصادر في الرد كرسمة قابلة للعرض والمشاركة أو الحفظ بصيغة PNG بخلفية بيضاء، مع إمكانية فتح الكود الأصلي. قد يتطلب الحفظ إذن الصور أو التخزين بحسب النظام.
+
+#### البحث في المحادثات ومقارنة النماذج
+
+- افتح **البحث في المحادثات** من الرئيسية أو القائمة الجانبية. ابحث محلياً في العناوين المحفوظة ورسائل المستخدم والمساعد، بما فيها محادثات المشاريع. يدعم البحث اختلاف حالة الأحرف الإنجليزية وبعض أشكال الحروف والتشكيل العربي. يمكن فلترة النتائج حسب المشروع أو معرّف النموذج أو تاريخ آخر تحديث للمحادثة. يظهر مقتطف لكل نتيجة حتى 100 محادثة، ويفتح التطبيق المحادثة عند الرسالة المطابقة ويُبرزها عندما تكون النتيجة من رسالة. يستثني البحث محتوى المرفقات والمحادثات المؤقتة.
+- افتح **مقارنة النماذج** واختر نموذجين نصيين إلى أربعة مع مفاتيحها المحفوظة وأدخل السؤال. تظهر الإجابات عند اكتمال كل طلب وتترتب جنباً إلى جنب في الشاشات العريضة. تستقبل كل بوابة مختارة السؤال وقد تحتسب تكلفة طلب. احفظ المقارنة وأعد فتحها من زر السجل في شاشة المقارنة. ابدأ من إجابة مختارة لإنشاء محادثة محفوظة بالسؤال والإجابة والنموذج ومفتاحه. يمكن فتح المقارنات المستعادة وتصديرها عند تعذّر الوصول إلى المفتاح الأصلي.
+
+#### المفضلة والتصدير والميزانية
+
+- احفظ رسالة أو نتيجة بحث أو تقرير بزر المفضلة. افتح **المفضلة** لتصفّح العناصر وفلترتها بالوسوم. تفتح الإشارات المرتبطة بالمحادثات الرسالة أو المحادثة الأصلية، ويؤدي حذف المحادثة إلى إزالة إشاراتها.
+- صدّر المحادثات والمقارنات إلى Markdown أو PDF من زر التصدير. يمكن تضمين روابط المصادر، ويجمع ZIP مستند المحادثة ومرفقاتها والملفات المولّدة. تُحزم مدخلات Word وExcel المستخرجة كنص وJSON على الترتيب. الحد الأقصى للمحتوى غير المضغوط 25 ميغابايت، ويستخدم PDF محرك النظام الحالي بحد 40 صفحة.
+- افتح **لوحة الاستخدام والميزانية** لعرض العمليات المكتملة والرموز التي ترجعها البوابة حسب المفتاح والنموذج على الجهاز. يستثني السجل المحادثات المؤقتة. عندما تعرض Sub2API تكلفة يومية بالدولار، يمكنك تحديد ميزانية للمفتاح. يراجع التطبيق الميزانيات أثناء نشاطه بمعدل مرة واحدة لكل مفتاح كل خمس دقائق على الأكثر، ويعرض تنبيهاً داخل التطبيق مرة يومياً عند بلوغ الحد. قد تشمل تكلفة البوابة طلبات من خارج التطبيق.
+
+#### المهام المجدولة
+
+افتح **المهام المجدولة** من الرئيسية أو القائمة الجانبية. حدّد التاريخ والوقت واختر مرة واحدة أو يومياً أو أسبوعياً. لتوليد تقرير، أدخل البرومبت واختر نموذجاً نصياً ومفتاحه المحفوظ. يحتفظ التطبيق بآخر تقرير ناجح وحالة آخر تشغيل. يمكنك تشغيل تقرير عند الطلب من قائمة المهمة. يمكن حفظ 12 مهمة لكل جهاز.
+
+تعمل التقارير عندما يكون التطبيق نشطاً. عند العودة إلى التطبيق، تُشغّل كل مهمة متأخرة مرة واحدة وتُحدّث إلى الموعد التالي. فعّل تذكيرات النظام لجدولة أربعة تنبيهات مقبلة على الأكثر لكل مهمة مفعّلة على Android وiOS وmacOS. يتجدد جدول التنبيهات عند فتح التطبيق. يتحكم النظام بوقت عرضها، وقد يمسح Android التنبيهات المعلقة عند إعادة تشغيل الجهاز. تهيئة Firebase اختيارية لهذه التذكيرات المحلية.
+
+لتشغيل التقارير أثناء إغلاق التطبيق، افتح **المهام المجدولة ← تقارير الخادم** واربط خدمتك الذاتية عبر HTTPS. مهام الخادم مستقلة عن مهام الجهاز. يحفظ الخادم البرومبتات وآخر تقرير ناجح، ويستخدم مفتاح بوابته المهيأ، وينفّذ المهام المستحقة بواسطة cron أو مؤقت النظام. يتكرر التقرير اليومي كل 24 ساعة والأسبوعي كل 168 ساعة. تتاح إشعارات اكتمال التقرير اختيارياً على Android وiOS عبر Firebase بعد تفعيلها للمهمة. راجع [إعداد خدمة التقارير](services/reports/README.md).
+
+#### النسخ الاحتياطي المشفّر والمزامنة عبر WebDAV
+
+- افتح **الإعدادات ← النسخ الاحتياطي والمزامنة**، وولّد مفتاح استرداد أو الصق مفتاحك وصدّر ملف `.mwbackup`. احتفظ بالمفتاح في مكان منفصل وأدخله عند الاستعادة. يشفّر التطبيق النسخة ويتحقق من سلامتها محلياً باستخدام AES-256-GCM. الحد الأقصى للبيانات المسلسلة في النسخة 32 ميغابايت.
+- تشمل النسخة المحادثات المحفوظة ومرفقاتها والمشاريع والذاكرة وقوالب البرومبتات وإصدارات الـArtifacts والمفضلة والمقارنات المحفوظة. تُستثنى مفاتيح API وبيانات اعتماد MCP والمحادثات المؤقتة والمهام المجدولة والمقارنات غير المحفوظة وسجلات الاستخدام والميزانية ورموز خدمة التقارير وتفضيلات الجهاز. تحلّ النسخة محلّ البيانات المشمولة عند الاستعادة من ملف بعد التأكيد.
+- للمزامنة، استخدم مفتاح الاسترداد نفسه ورابط HTTPS الكامل للملف على الجهازين، مثل `https://example.com/dav/mwapi.mwbackup`. أنشئ مجلد WebDAV أولاً. يجب أن يدعم الخادم GET وPUT المشروط وETag قوياً، ويمكن استخدام مصادقة Basic. اضغط **مزامنة الآن** على كل جهاز. ينقل التطبيق نسخاً كاملة مشفّرة ويدمج التغييرات المستقلة بعد تحديد نسخة أساس مشتركة. عند تطابق معرّفات سجلات أُنشئت على جهازين، يُعيد تعيينها مع مراجعها. يمكنه أيضاً جمع الرسائل المضافة من جهازين إلى المحادثة نفسها إذا بقيت إعداداتها الأساسية كما هي ولم توجد إصدارات Artifacts مرتبطة بموضع الرسائل. يطلب التطبيق اختيار نسخة كاملة عندما يتعذّر دمج التغييرات بأمان. يحتفظ محلياً ببصمات السجلات للدمج. يدعم استعادة نسخ v1 السابقة ويكتب نسخ v2 للبيانات الموسّعة.
 
 #### البحث في الإنترنت والأدوات المباشرة
 
@@ -415,6 +480,7 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 | `POST /v1/messages` | محادثات ومرفقات وبث وأدوات متوافقة مع Claude |
 | `POST /v1/chat/completions` | محادثات ومرفقات وبث وأدوات متوافقة مع OpenAI |
 | `POST /v1/images/generations` | توليد الصور عبر النماذج المدعومة |
+| `POST /v1/images/edits` | تعديل صورة مرجعية واحدة بنموذج GPT Image وبوابة متوافقة |
 | `GET /v1/usage` | الاستعلام عن الرصيد والحصص والاستخدام |
 
 في وضع Sub2API التلقائي، يبدأ التطبيق بصيغة Messages، ويتحول إلى Chat Completions عندما ترفض البوابة صراحةً مسار Messages لمجموعة النموذج، ويتذكر المسار المستخدم طوال تشغيل عميل الاتصال. يستخدم وضع OpenAI مسار Chat Completions مع مصادقة Bearer، ويستخدم وضع Anthropic مسار Messages مع `x-api-key`. تتحدد عناوين الطلبات بحسب Base URL الخاص بكل خدمة. تمر الردود وسياق المحادثة والمرفقات ونتائج الأدوات عبر البوابة. تتحكم الخدمة بتوجيه الطلبات والوصول إلى النماذج واحتساب الاستخدام.

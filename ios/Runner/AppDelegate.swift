@@ -19,6 +19,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MWAPIFirebase") {
       firebaseBridge.register(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MWAPIWorkspace") {
+      WorkspaceBridge.register(registrar.messenger())
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MWAPIVoice") {
       voiceBridge = VoiceBridge(messenger: registrar.messenger())
     }

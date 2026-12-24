@@ -9,6 +9,10 @@ import 'chat.dart';
 import 'advanced_models.dart';
 import 'assistant_models.dart';
 import 'workspace.dart';
+import 'scheduled_tasks.dart';
+import 'workspace_library.dart';
+import 'usage_dashboard.dart';
+import 'backup_store.dart';
 
 class History {
   History(this.db);
@@ -17,7 +21,7 @@ class History {
   static Future<History> open() async {
     final db = await openDatabase(
       'mwapi_chat.db',
-      version: 9,
+      version: 11,
       onCreate: (db, _) async {
         await db.execute(
           'CREATE TABLE threads(id INTEGER PRIMARY KEY, title TEXT NOT NULL, model TEXT NOT NULL, updated INTEGER NOT NULL, key TEXT, project INTEGER, assistant TEXT, parent INTEGER)',
@@ -29,6 +33,10 @@ class History {
         await _createWorkspace(db);
         await _createGeneratedFiles(db);
         await _createAdvanced(db);
+        await ScheduledTaskStore.create(db);
+        await WorkspaceLibrary.create(db);
+        await UsageLedger.create(db);
+        await BackupStore.createSyncState(db);
       },
       onUpgrade: (db, from, _) async {
         if (from < 2) {
@@ -57,25 +65,131 @@ class History {
           await db.execute('ALTER TABLE threads ADD COLUMN assistant TEXT');
           await db.execute('ALTER TABLE threads ADD COLUMN parent INTEGER');
         }
+        if (from < 10) await ScheduledTaskStore.create(db);
+        if (from < 11) {
+          await WorkspaceLibrary.create(db);
+          await UsageLedger.create(db);
+          await BackupStore.createSyncState(db);
+        }
       },
     );
     return History(db);
   }
 
-  Future<List<Thread>> threads() async =>
-      (await db.query('threads', orderBy: 'updated DESC, id DESC'))
-          .map(
-            (r) => Thread(
-              r['id'] as int,
-              r['title'] as String,
-              r['model'] as String,
-              r['key'] as String?,
-              r['project'] as int?,
-              AssistantProfile.decode(r['assistant'] as String?),
-              r['parent'] as int?,
-            ),
-          )
-          .toList();
+  static Thread _thread(Map<String, Object?> row) => Thread(
+    row['id'] as int,
+    row['title'] as String,
+    row['model'] as String,
+    row['key'] as String?,
+    row['project'] as int?,
+    AssistantProfile.decode(row['assistant'] as String?),
+    row['parent'] as int?,
+  );
+
+  Future<List<Thread>> threads() async => (await db.query(
+    'threads',
+    orderBy: 'updated DESC, id DESC',
+  )).map(_thread).toList();
+
+  /// Search saved titles and both roles' text across all projects without
+  /// opening attachments. Take one matching excerpt per conversation.
+  Future<List<ChatSearchHit>> search(
+    String query, {
+    ChatSearchFilter filter = const ChatSearchFilter(),
+  }) async {
+    final terms = _normalizeSearch(query)
+        .split(RegExp(r'\s+'))
+        .where((term) => term.isNotEmpty)
+        .toSet()
+        .take(8)
+        .toList();
+    if (terms.isEmpty && !filter.active) return [];
+    String normalized(String column) => _searchReplacements.entries.fold(
+      'lower($column)',
+      (sql, entry) => "replace($sql, '${entry.key}', '${entry.value}')",
+    );
+    String matches(String expression) =>
+        List.filled(terms.length, 'instr($expression, ?) > 0').join(' AND ');
+    final text = normalized('text');
+    final title = normalized('threads.title');
+    final conditions = <String>[
+      if (filter.projectId == -1) 'threads.project IS NULL',
+      if (filter.projectId != null && filter.projectId != -1)
+        'threads.project = ?',
+      if (filter.model.isNotEmpty) 'instr(lower(threads.model), ?) > 0',
+      if (filter.from != null) 'threads.updated >= ?',
+      if (filter.until != null) 'threads.updated < ?',
+      if (terms.isNotEmpty) '(matched.id IS NOT NULL OR (${matches(title)}))',
+    ];
+    final rows = await db.rawQuery(
+      'SELECT threads.*, matched.id AS match_id, '
+      '${terms.isEmpty ? 'NULL' : 'substr(matched.text, max(1, instr($text, ?) - 90), 600)'} AS excerpt '
+      'FROM threads LEFT JOIN turns AS matched ON matched.id = '
+      '${terms.isEmpty ? 'NULL' : '(SELECT id FROM turns WHERE chat = threads.id AND ${matches(text)} ORDER BY id DESC LIMIT 1)'} '
+      'WHERE ${conditions.join(' AND ')} ORDER BY threads.updated DESC, threads.id DESC LIMIT 100',
+      [
+        if (terms.isNotEmpty) ...[terms.first, ...terms],
+        if (filter.projectId != null && filter.projectId != -1)
+          filter.projectId,
+        if (filter.model.isNotEmpty) filter.model.toLowerCase(),
+        if (filter.from != null) filter.from!.microsecondsSinceEpoch,
+        if (filter.until != null) filter.until!.microsecondsSinceEpoch,
+        ...terms,
+      ],
+    );
+    return rows.map((row) {
+      final excerpt = row['excerpt'] as String? ?? row['title'] as String;
+      return ChatSearchHit(
+        _thread(row),
+        terms.isEmpty ? excerpt : _searchExcerpt(excerpt, terms),
+        turnId: row['match_id'] as int?,
+      );
+    }).toList();
+  }
+
+  static const _searchReplacements = {
+    'أ': 'ا',
+    'إ': 'ا',
+    'آ': 'ا',
+    'ٱ': 'ا',
+    'ى': 'ي',
+    'ـ': '',
+    'َ': '',
+    'ً': '',
+    'ُ': '',
+    'ٌ': '',
+    'ِ': '',
+    'ٍ': '',
+    'ّ': '',
+    'ْ': '',
+  };
+
+  static String _normalizeSearch(String text) =>
+      _searchReplacements.entries.fold(
+        text.toLowerCase(),
+        (value, entry) => value.replaceAll(entry.key, entry.value),
+      );
+
+  static String _searchExcerpt(String text, List<String> terms) {
+    final compact = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final normalized = _normalizeSearch(compact);
+    final match = terms
+        .map(normalized.indexOf)
+        .where((index) => index >= 0)
+        .fold<int>(normalized.length, math.min);
+    // Find the same offset in the original text before trimming the preview.
+    var start = 0;
+    var offset = 0;
+    final characters = Characters(compact);
+    for (final character in characters) {
+      if (offset >= match) break;
+      offset += _normalizeSearch(character).length;
+      start++;
+    }
+    start = math.max(0, start - 45);
+    final preview = characters.skip(start).take(200);
+    return '${start > 0 ? '…' : ''}$preview${start + preview.length < characters.length ? '…' : ''}';
+  }
 
   Future<List<Turn>> turns(int id) async {
     final rows = await db.rawQuery(
@@ -116,6 +230,7 @@ class History {
   }
 
   Future<void> deleteThread(int id) => db.transaction((tx) async {
+    await tx.delete('library_items', where: 'thread_id = ?', whereArgs: [id]);
     await tx.delete(
       'generated_files',
       where: 'turn IN (SELECT id FROM turns WHERE chat = ?)',
@@ -128,6 +243,7 @@ class History {
 
   /// Delete conversations in every project and the general history atomically.
   Future<void> deleteAllThreads() => db.transaction((tx) async {
+    await tx.delete('library_items', where: 'thread_id IS NOT NULL');
     await tx.delete('generated_files');
     await tx.delete('artifact_versions');
     await tx.delete('turns');
@@ -141,7 +257,27 @@ class History {
     Turn turn, {
     int? projectId,
     AssistantProfile? assistant,
-  }) => db.transaction((tx) async {
+  }) => db.transaction(
+    (tx) => _append(
+      tx,
+      current,
+      model,
+      keyId,
+      turn,
+      projectId: projectId,
+      assistant: assistant,
+    ),
+  );
+
+  Future<Thread> _append(
+    Transaction tx,
+    Thread? current,
+    String model,
+    String keyId,
+    Turn turn, {
+    int? projectId,
+    AssistantProfile? assistant,
+  }) async {
     final now = DateTime.now().microsecondsSinceEpoch;
     final file = turn.attachment;
     final title =
@@ -193,6 +329,22 @@ class History {
       current?.assistant ?? assistant,
       current?.parentId,
     );
+  }
+
+  Future<Thread> continueComparison(
+    String question,
+    Turn reply,
+    String keyId,
+    String model,
+  ) => db.transaction((tx) async {
+    final thread = await _append(
+      tx,
+      null,
+      model,
+      keyId,
+      Turn('user', question),
+    );
+    return _append(tx, thread, model, keyId, reply);
   });
 
   /// Fork a prefix in one transaction, including original attachments, generated files and Artifact revisions.
@@ -574,4 +726,25 @@ class History {
   Future<void> removeProjectFile(int id) async {
     await db.delete('project_files', where: 'id = ?', whereArgs: [id]);
   }
+}
+
+class ChatSearchHit {
+  const ChatSearchHit(this.thread, this.excerpt, {this.turnId});
+  final Thread thread;
+  final String excerpt;
+  final int? turnId;
+}
+
+class ChatSearchFilter {
+  const ChatSearchFilter({
+    this.projectId,
+    this.model = '',
+    this.from,
+    this.until,
+  });
+  final int? projectId;
+  final String model;
+  final DateTime? from, until;
+  bool get active =>
+      projectId != null || model.isNotEmpty || from != null || until != null;
 }

@@ -65,6 +65,17 @@ class MemoryHistory implements History {
   }
 
   @override
+  Future<Thread> continueComparison(
+    String question,
+    Turn reply,
+    String keyId,
+    String model,
+  ) async {
+    final thread = await append(null, model, keyId, Turn('user', question));
+    return append(thread, model, keyId, reply);
+  }
+
+  @override
   Future<Thread> branch(Thread source, int count) async {
     final id =
         items.keys.fold(0, (highest, id) => id > highest ? id : highest) + 1;
@@ -90,6 +101,18 @@ class MemoryHistory implements History {
   @override
   Future<List<Thread>> threads() async =>
       items.values.toList().reversed.toList();
+  @override
+  Future<List<ChatSearchHit>> search(
+    String query, {
+    ChatSearchFilter filter = const ChatSearchFilter(),
+  }) async => [
+    for (final thread in items.values)
+      if (messages[thread.id]
+              ?.where((turn) => turn.text.contains(query))
+              .firstOrNull
+          case final match?)
+        ChatSearchHit(thread, match.text, turnId: match.id),
+  ];
   @override
   Future<List<Turn>> turns(int id) async => [...messages[id]!];
   @override
@@ -587,6 +610,99 @@ void main() {
       );
     },
   );
+
+  testWidgets('chat search opens an old matching turn directly', (
+    tester,
+  ) async {
+    final ring = Keyring.empty.add('Example', 'example-key');
+    final store = MemoryHistory()
+      ..items[1] = Thread(1, 'Saved thread', 'model-first', ring.active!.id)
+      ..messages[1] = [
+        for (var id = 1; id < 90; id++)
+          Turn(
+            'assistant',
+            id == 12 ? 'Unique archived result' : 'Earlier item $id',
+            id: id,
+          ),
+      ];
+    final client = MockClient((request) async {
+      expect(request.method, 'GET');
+      return http.Response('{"data":[{"id":"model-first"}]}', 200);
+    });
+    await tester.pumpWidget(KeyHost(ring, client, store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ActionChip, 'البحث في المحادثات'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Unique archived');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Saved thread'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unique archived result').hitTestable(), findsOneWidget);
+    expect(find.text('Earlier item 89').hitTestable(), findsNothing);
+  });
+
+  testWidgets('comparison sends the same question to two selected models', (
+    tester,
+  ) async {
+    final calls = <Json>[];
+    final client = MockClient((request) async {
+      if (request.url.path == '/v1/models') {
+        return http.Response(
+          '{"data":[{"id":"model-first"},{"id":"model-second"}]}',
+          200,
+        );
+      }
+      final body = jsonDecode(request.body) as Json;
+      calls.add(body);
+      return http.Response(
+        jsonEncode({
+          'content': [
+            {'type': 'text', 'text': 'Answer from ${body['model']}'},
+          ],
+        }),
+        200,
+      );
+    });
+    await tester.pumpWidget(
+      KeyHost(
+        Keyring.empty.add('Example', 'example-key'),
+        client,
+        MemoryHistory(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ActionChip, 'مقارنة النماذج'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Shared question');
+
+    for (final id in ['model-first', 'model-second']) {
+      await tester.tap(find.widgetWithText(ActionChip, 'إضافة نموذج'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.enterText(find.byType(TextField).last, id);
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'اختيار'));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.runAsync(() async {
+      await tester.tap(find.widgetWithText(FilledButton, 'قارن الإجابات'));
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pumpAndSettle();
+    expect(
+      calls.map((call) => call['model']),
+      unorderedEquals(['model-first', 'model-second']),
+    );
+    for (final body in calls) {
+      final messages = body['messages'] as List<dynamic>;
+      expect(messages, hasLength(1));
+      expect(jsonEncode(messages.single), contains('Shared question'));
+    }
+    expect(find.text('Answer from model-first'), findsOneWidget);
+    expect(find.text('Answer from model-second'), findsOneWidget);
+  });
 
   testWidgets('retry, start a separate chat, then reopen the first', (
     tester,
