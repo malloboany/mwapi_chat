@@ -43,7 +43,9 @@ class GatewaySettingsPage extends StatelessWidget {
               Card(
                 child: ListTile(
                   leading: Icon(
-                    key.id == ring.active?.id
+                    ring.keys.length == 1
+                        ? Icons.dns_outlined
+                        : key.id == ring.active?.id
                         ? Icons.radio_button_checked
                         : Icons.radio_button_off,
                   ),
@@ -58,7 +60,9 @@ class GatewaySettingsPage extends StatelessWidget {
                       Text(context.tr(key.gateway.protocol.label)),
                     ],
                   ),
-                  onTap: () => Navigator.pop(context, key.id),
+                  onTap: ring.keys.length > 1
+                      ? () => Navigator.pop(context, key.id)
+                      : null,
                 ),
               ),
             const SizedBox(height: 16),

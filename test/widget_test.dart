@@ -26,8 +26,10 @@ import 'package:mwapi_chat/history.dart';
 import 'package:mwapi_chat/keys.dart';
 import 'package:mwapi_chat/main.dart';
 import 'package:mwapi_chat/markdown.dart';
+import 'package:mwapi_chat/model_target.dart';
 import 'package:mwapi_chat/mwapi.dart';
 import 'package:mwapi_chat/setup.dart';
+import 'package:mwapi_chat/settings.dart';
 import 'package:mwapi_chat/workspace.dart';
 import 'package:mwapi_chat/preferences.dart';
 import 'package:mwapi_chat/localization.dart';
@@ -299,6 +301,42 @@ const pixel =
 
 Future<void> beginChat(WidgetTester tester) async {
   await tester.tap(find.widgetWithText(FilledButton, 'محادثة جديدة'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> openDrawerItem(WidgetTester tester, Finder item) async {
+  await tester.tap(find.byType(DrawerButton));
+  await tester.pumpAndSettle();
+  await tester.scrollUntilVisible(
+    item,
+    100,
+    scrollable: find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(Scrollable),
+    ),
+  );
+}
+
+Future<void> openSettingsItem(WidgetTester tester, String label) async {
+  final more = find.byTooltip('المزيد');
+  if (more.evaluate().isNotEmpty) {
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الإعدادات'));
+  } else {
+    await tester.tap(find.byTooltip('الإعدادات'));
+  }
+  await tester.pumpAndSettle();
+  final item = find.widgetWithText(ListTile, label);
+  await tester.scrollUntilVisible(
+    item,
+    100,
+    scrollable: find.descendant(
+      of: find.byType(SettingsPage),
+      matching: find.byType(Scrollable),
+    ),
+  );
+  await tester.tap(item);
   await tester.pumpAndSettle();
 }
 
@@ -642,6 +680,58 @@ void main() {
     expect(find.text('Earlier item 89').hitTestable(), findsNothing);
   });
 
+  testWidgets('model picker skips key selection for a single saved key', (
+    tester,
+  ) async {
+    final single = Keyring.empty.add('Example', 'example-key');
+    final multiple = single.add('Second', 'another-key');
+    final client = MockClient.streaming(
+      (_, _) async => http.StreamedResponse(
+        Stream.value(utf8.encode('{"data":[{"id":"model-first"}]}')),
+        200,
+      ),
+    );
+    for (final ring in [single, multiple]) {
+      ModelTarget? target;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  target = await chooseTextModel(context, ring, client);
+                },
+                child: const Text('Open picker'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Open picker'));
+        await tester.pump();
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(DropdownButtonFormField<String>),
+        findsNWidgets(ring.keys.length - 1),
+      );
+      final modelMenu = tester.widget<DropdownButton<String>>(
+        find.widgetWithText(DropdownButton<String>, 'النماذج المتاحة'),
+      );
+      expect(modelMenu.items!.single.value, 'model-first');
+      modelMenu.onChanged!('model-first');
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.widgetWithText(FilledButton, 'اختيار'));
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pumpAndSettle();
+      expect(target, (keyId: ring.active!.id, model: 'model-first'));
+    }
+  });
+
   testWidgets('comparison sends the same question to two selected models', (
     tester,
   ) async {
@@ -672,7 +762,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ActionChip, 'مقارنة النماذج'));
+    expect(find.text('مقارنة النماذج'), findsNothing);
+    await openDrawerItem(
+      tester,
+      find.widgetWithText(ListTile, 'مقارنة النماذج'),
+    );
+    await tester.tap(find.widgetWithText(ListTile, 'مقارنة النماذج'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Shared question');
 
@@ -741,7 +836,7 @@ void main() {
     expect(find.text('reply 2'), findsOneWidget);
     await tester.tap(find.byType(DrawerButton));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'محادثة جديدة'));
+    await tester.tap(find.widgetWithText(ListTile, 'محادثة جديدة'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'second');
     await tester.tap(find.byTooltip('إرسال'));
@@ -1045,14 +1140,18 @@ void main() {
       await tester.pumpWidget(KeyHost(ring, client, MemoryHistory()));
       await tester.pumpAndSettle();
       expect(calls['api.mwapi.dev'], 'Bearer example-mwapi');
-      await tester.tap(find.byType(DrawerButton));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('إعدادات البوابات'));
-      await tester.pumpAndSettle();
+      await openSettingsItem(tester, 'إعدادات البوابات');
       await tester.tap(find.text('Other · Other key'));
       await tester.pumpAndSettle();
       expect(calls['other.example.com'], 'Bearer example-other');
-      expect(find.byTooltip('الرصيد والاستخدام'), findsNothing);
+      expect(
+        tester
+            .widget<ListTile>(
+              find.widgetWithText(ListTile, 'الرصيد والاستخدام'),
+            )
+            .enabled,
+        isFalse,
+      );
     },
   );
 
@@ -1096,9 +1195,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('hello from claude'), findsOneWidget);
 
-    // Add a second key from the key button above the chat.
-    await tester.tap(find.widgetWithText(TextButton, 'Claude'));
-    await tester.pumpAndSettle();
+    // Add a second key from Settings.
+    await openSettingsItem(tester, 'المفاتيح');
     await tester.tap(find.byType(PopupMenuButton<String>));
     await tester.pumpAndSettle();
     expect(find.text('حذف (يلزم مفتاح واحد على الأقل)'), findsOneWidget);
@@ -1118,13 +1216,18 @@ void main() {
     await tester.tap(find.text('حفظ ومتابعة'));
     await tester.pumpAndSettle();
     expect(find.byType(KeyForm), findsNothing);
-    expect(find.widgetWithText(TextButton, 'صور'), findsOneWidget);
+    expect(
+      tester.state<KeyHostState>(find.byType(KeyHost)).ring.active!.name,
+      'صور',
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(find.text('gpt-5'), findsOneWidget);
 
     // A new chat with the image model.
     await tester.tap(find.byType(DrawerButton));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'محادثة جديدة'));
+    await tester.tap(find.widgetWithText(ListTile, 'محادثة جديدة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('gpt-5'));
     await tester.pumpAndSettle();
@@ -1154,7 +1257,6 @@ void main() {
     );
     await tester.tap(find.widgetWithText(ListTile, 'hi'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextButton, 'Claude'), findsOneWidget);
     expect(find.text('claude-test'), findsOneWidget);
     expect(find.text('hello from claude'), findsOneWidget);
     final host = tester.state<KeyHostState>(find.byType(KeyHost));
@@ -1186,8 +1288,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tester.tap(find.widgetWithText(TextButton, 'المفتاح الأساسي'));
-    await tester.pumpAndSettle();
+    await openSettingsItem(tester, 'المفاتيح');
     await openRename();
     await tester.tap(find.text('إلغاء'));
     await tester.pumpAndSettle();
@@ -1197,7 +1298,6 @@ void main() {
     await tester.tap(find.text('حفظ'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ListTile, 'Claude'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Claude'), findsOneWidget);
     final host = tester.state<KeyHostState>(find.byType(KeyHost));
     expect(host.ring.active!.name, 'Claude');
   });
@@ -1213,6 +1313,9 @@ void main() {
       return true;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+    const app = MethodChannel('mwapi/app');
+    messenger.setMockMethodCallHandler(app, (_) async => '1.2.3 (45)');
+    addTearDown(() => messenger.setMockMethodCallHandler(app, null));
     final client = MockClient(
       (request) async => http.Response('{"data":[{"id":"claude-test"}]}', 200),
     );
@@ -1229,12 +1332,15 @@ void main() {
       await tester.pumpAndSettle();
       await beginChat(tester);
       expect(find.text('شو حابب تسأل؟'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'Claude'), findsOneWidget);
       await tester.tap(find.byType(DrawerButton));
       await tester.pumpAndSettle();
       expect(find.text('MWAPI'), findsOneWidget);
       expect(find.byType(BrandLogo), findsWidgets);
       expect(find.text('By '), findsOneWidget);
+      expect(find.text('رقم النسخة 1.2.3 (45)'), findsOneWidget);
+      expect(find.text('الذاكرة'), findsNothing);
+      expect(find.text('المفاتيح'), findsNothing);
+      expect(find.text('إعدادات البوابات'), findsNothing);
       await tester.tap(find.text('m.alloboany'));
       await tester.pumpAndSettle();
     }
@@ -1436,6 +1542,92 @@ void main() {
     expect(store.messages[1]!.first.attachment!.name, 'report.pdf');
   });
 
+  testWidgets('OCR banner preserves the draft and previews Arabic text', (
+    tester,
+  ) async {
+    const channel = MethodChannel('mwapi/files');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'renderOcrPages') {
+        return {
+          'pages': [base64Decode(pixel)],
+          'total': 1,
+        };
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const transcript = 'النص الم[…]وع';
+    final response = Completer<http.Response>();
+    final store = MemoryHistory();
+    var requests = 0;
+    final client = MockClient((request) async {
+      if (request.url.path == '/v1/models') {
+        return http.Response('{"data":[{"id":"claude-test"}]}', 200);
+      }
+      requests++;
+      expect(request.body, contains('keep its readable letters'));
+      return response.future;
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Conversation(
+          keys: Keyring.empty.add('Claude', 'k'),
+          saveKeys: (_) async {},
+          client: client,
+          history: Future.value(store),
+          pickFile: () async => readFile('scan.pdf', bytesOf('%PDF-1.7 test')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await beginChat(tester);
+    final field = find.byType(TextField);
+    final banner = find.widgetWithText(FilledButton, 'استخراج النص (OCR)');
+    expect(banner, findsNothing);
+    await tester.enterText(field, 'راجع النص');
+    await tester.tap(find.byTooltip('إرفاق'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ملف'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(banner).bottom,
+      lessThan(tester.getTopLeft(field).dy),
+    );
+    await tester.tap(banner);
+    await tester.pump();
+    expect(find.byIcon(Icons.stop_circle_outlined), findsOneWidget);
+    response.complete(
+      http.Response.bytes(
+        utf8.encode(
+          jsonEncode({
+            'content': [
+              {'type': 'text', 'text': transcript},
+            ],
+          }),
+        ),
+        200,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, 'راجع النص');
+    expect(banner, findsNothing);
+    await tester.tap(find.text('النص المستخرج'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(transcript), findsOneWidget);
+    expect(find.textContaining('أجزاء تعذّرت قراءتها'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'استخدام'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'راجع النص\n\n--- Page 1 ---\n$transcript',
+    );
+    expect(requests, 1);
+    expect(store.items, isEmpty);
+  });
+
   testWidgets('a key with a stray Arabic letter is refused', (tester) async {
     String? saved;
     await tester.pumpWidget(
@@ -1476,7 +1668,6 @@ void main() {
     expect(host.ring.active!.name, 'main');
     expect(host.ring.active!.model, 'claude-old');
     expect(host.ring.keys.last.model, isEmpty);
-    expect(find.widgetWithText(TextButton, 'main'), findsOneWidget);
   });
 
   testWidgets(
@@ -1512,11 +1703,17 @@ void main() {
       );
       await tester.pumpAndSettle();
       await beginChat(tester);
+      await tester.tap(find.byTooltip('المزيد'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('ويب تلقائي'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('إيقاف الويب'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('المزيد'));
+      await tester.pumpAndSettle();
       expect(find.text('الويب متوقف'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'hi');
       await tester.tap(find.byTooltip('إرسال'));
       await tester.pump();
@@ -1567,10 +1764,7 @@ void main() {
       KeyHost(Keyring.empty.add('Claude', 'key'), client, store),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DrawerButton));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('الذاكرة'));
-    await tester.pumpAndSettle();
+    await openSettingsItem(tester, 'الذاكرة');
     await tester.tap(find.text('إضافة معلومة'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Prefers examples');
@@ -1579,6 +1773,9 @@ void main() {
     expect(find.text('Prefers examples'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await openDrawerItem(tester, find.byTooltip('مشروع جديد'));
     await tester.tap(find.byTooltip('مشروع جديد'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'My project');
@@ -1588,12 +1785,14 @@ void main() {
     expect(store.projectItems.single.name, 'My project');
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await openDrawerItem(tester, find.text('My project'));
     await tester.tap(find.text('My project'));
     await tester.pumpAndSettle();
     expect(find.text('إعدادات المشروع'), findsOneWidget);
     expect(find.text('الملفات المشتركة'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await openDrawerItem(tester, find.byTooltip('محادثة جديدة في My project'));
     await tester.tap(find.byTooltip('محادثة جديدة في My project'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Hello');
@@ -1602,6 +1801,77 @@ void main() {
     expect(requestBody!['system'], contains('Use concise Arabic.'));
     expect(requestBody!['system'], contains('Prefers examples'));
     expect(store.items.values.single.projectId, store.projectItems.single.id);
+  });
+
+  testWidgets('branch and regenerate wait for explicit confirmation', (
+    tester,
+  ) async {
+    final store = MemoryHistory();
+    final ring = Keyring.empty.add('Claude', 'test-key');
+    final source = await store.append(
+      null,
+      'claude-test',
+      ring.active!.id,
+      const Turn('user', 'Question'),
+    );
+    await store.append(
+      source,
+      'claude-test',
+      ring.active!.id,
+      const Turn('assistant', 'Original'),
+    );
+    var requests = 0;
+    final client = MockClient((request) async {
+      if (request.url.path == '/v1/models') {
+        return http.Response('{"data":[{"id":"claude-test"}]}', 200);
+      }
+      requests++;
+      return http.Response(
+        '{"content":[{"type":"text","text":"Regenerated"}]}',
+        200,
+      );
+    });
+    await tester.pumpWidget(KeyHost(ring, client, store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Question'));
+    await tester.pumpAndSettle();
+    final regenerate = find.byTooltip('إعادة توليد الرد في فرع جديد');
+    await tester.tap(regenerate);
+    await tester.pumpAndSettle();
+    expect(find.text('إعادة توليد الرد؟'), findsOneWidget);
+    expect(store.items, hasLength(1));
+    expect(requests, 0);
+    await tester.tap(find.text('إلغاء'));
+    await tester.pumpAndSettle();
+    expect(find.text('Original'), findsOneWidget);
+
+    await tester.tap(regenerate);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.widgetWithText(FilledButton, 'إعادة التوليد'));
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Regenerated'), findsOneWidget);
+    expect(requests, 1);
+    expect(store.items, hasLength(2));
+    expect(store.messages[source.id]!.last.text, 'Original');
+
+    final branch = find.byTooltip('إنشاء فرع هنا').last;
+    await tester.tap(branch);
+    await tester.pumpAndSettle();
+    expect(find.text('إنشاء فرع هنا؟'), findsOneWidget);
+    expect(store.items, hasLength(2));
+    await tester.tap(find.text('إلغاء'));
+    await tester.pumpAndSettle();
+    expect(store.items, hasLength(2));
+    await tester.tap(branch);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'إنشاء فرع'));
+    await tester.pumpAndSettle();
+    expect(store.items, hasLength(3));
+    expect(store.messages.values.last.last.text, 'Regenerated');
+    expect(requests, 1);
   });
 
   testWidgets('temporary chats isolate history and memory in both scopes', (
@@ -1638,11 +1908,34 @@ void main() {
       expect(find.text('done'), findsOneWidget);
     }
 
-    await tester.tap(
-      find.widgetWithText(OutlinedButton, 'محادثة مؤقتة · Incognito'),
-    );
+    await beginChat(tester);
+    final field = find.byType(TextField);
+    final enableTemporary = find.byTooltip('تحويل إلى محادثة مؤقتة');
+    final disableTemporary = find.byTooltip('إيقاف المحادثة المؤقتة');
+    final banner = find.textContaining('محادثة مؤقتة. تُحذف');
+    await tester.enterText(field, 'Remember general private fact');
+    await tester.tap(enableTemporary);
     await tester.pumpAndSettle();
-    await sendText('Remember general private fact');
+    expect(banner, findsOneWidget);
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'Remember general private fact',
+    );
+    await tester.tap(disableTemporary);
+    await tester.pumpAndSettle();
+    expect(banner, findsNothing);
+    await tester.tap(enableTemporary);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('إرسال'));
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pump();
+    expect(enableTemporary, findsNothing);
+    expect(disableTemporary, findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('done'), findsOneWidget);
+    expect(banner, findsOneWidget);
     expect(store.items, isEmpty);
     expect(store.messages, isEmpty);
     expect(bodies.last['system'], isNot(contains('Saved preference')));
@@ -1654,6 +1947,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Remember general private fact'), findsNothing);
 
+    await openDrawerItem(tester, find.byTooltip('محادثة مؤقتة في Atlas'));
     await tester.tap(find.byTooltip('محادثة مؤقتة في Atlas'));
     await tester.pumpAndSettle();
     await sendText('Remember project private fact');
@@ -1670,9 +1964,12 @@ void main() {
 
     await tester.tap(find.byTooltip('الرئيسية'));
     await tester.pumpAndSettle();
+    await openDrawerItem(tester, find.byTooltip('محادثة جديدة في Atlas'));
     await tester.tap(find.byTooltip('محادثة جديدة في Atlas'));
     await tester.pumpAndSettle();
+    expect(enableTemporary, findsOneWidget);
     await sendText('Normal project message');
+    expect(enableTemporary, findsNothing);
     expect(store.items.values.single.projectId, project.id);
     expect(store.messages.values.single, hasLength(2));
     expect(bodies.last['system'], contains('Saved preference'));
@@ -1726,11 +2023,7 @@ void main() {
       expect(store.messages, hasLength(1));
       expect(find.text('General chat'), findsNothing);
 
-      await tester.tap(find.byTooltip('الإعدادات'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('حذف جميع المحادثات'));
-      await tester.tap(find.text('حذف جميع المحادثات'));
-      await tester.pumpAndSettle();
+      await openSettingsItem(tester, 'حذف جميع المحادثات');
       await tester.tap(find.widgetWithText(FilledButton, 'حذف'));
       await tester.pumpAndSettle();
       expect(store.items, isEmpty);
@@ -1739,6 +2032,8 @@ void main() {
       expect(store.shared[project.id], hasLength(1));
       expect(store.memoryItems.single.text, 'Preference');
       expect(find.text('Project chat'), findsNothing);
+      await tester.tap(find.byType(DrawerButton));
+      await tester.pumpAndSettle();
       expect(find.text('Atlas'), findsOneWidget);
     },
   );
@@ -1925,6 +2220,150 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  for (final temporary in [false, true]) {
+    testWidgets(
+      'full-screen voice continues and follows history policy (temporary: $temporary)',
+      (tester) async {
+        final messenger = tester.binding.defaultBinaryMessenger;
+        const channel = MethodChannel('mwapi/voice');
+        final listenIds = <int>[];
+        final spokenReplies = <String>[];
+        final playback = Completer<bool>();
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          switch (call.method) {
+            case 'listen':
+              listenIds.add((call.arguments as Map)['id'] as int);
+              return true;
+            case 'speak':
+              spokenReplies.add((call.arguments as Map)['text'] as String);
+              return playback.future;
+            default:
+              return null;
+          }
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final bodies = <Json>[];
+        final client = MockClient.streaming((request, body) async {
+          if (request.url.path == '/v1/models') {
+            return http.StreamedResponse(
+              Stream.value(utf8.encode('{"data":[{"id":"claude-test"}]}')),
+              200,
+            );
+          }
+          bodies.add(jsonDecode(await body.bytesToString()) as Json);
+          return http.StreamedResponse(
+            Stream.value(
+              utf8.encode(
+                '{"content":[{"type":"text","text":"A spoken reply."}]}',
+              ),
+            ),
+            200,
+          );
+        });
+        final store = MemoryHistory();
+        var ring = Keyring.empty.add('Example', 'test-key');
+        ring = ring.setModel(ring.active!.id, 'claude-test');
+        await tester.runAsync(() async {
+          await tester.pumpWidget(KeyHost(ring, client, store));
+          await Future<void>.delayed(Duration.zero);
+        });
+        await tester.pumpAndSettle();
+        await beginChat(tester);
+        if (temporary) {
+          await tester.tap(find.byTooltip('تحويل إلى محادثة مؤقتة'));
+          await tester.pumpAndSettle();
+        }
+        final composer = find.byType(TextField);
+        await tester.enterText(composer, 'Unsent draft');
+        await tester.tap(find.byTooltip('فتح المحادثة الصوتية'));
+        await tester.pumpAndSettle();
+        expect(composer, findsNothing);
+        expect(find.text('Unsent draft'), findsNothing);
+        expect(
+          find.text('محادثة صوتية مؤقتة'),
+          temporary ? findsOneWidget : findsNothing,
+        );
+        expect(listenIds, isEmpty);
+
+        await tester.tap(find.byTooltip('بدء المحادثة الصوتية'));
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.text('جارٍ الاستماع…'), findsOneWidget);
+        final firstListen = listenIds.single;
+        await tester.runAsync(() async {
+          await messenger.handlePlatformMessage(
+            channel.name,
+            const StandardMethodCodec().encodeMethodCall(
+              MethodCall('final', {
+                'id': firstListen,
+                'text': 'Spoken question',
+              }),
+            ),
+            (_) {},
+          );
+          await Future<void>.delayed(Duration.zero);
+        });
+        for (var frame = 0; frame < 10 && spokenReplies.isEmpty; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        }
+        await tester.pump();
+        expect(find.text('Spoken question'), findsNothing);
+        expect(find.text('A spoken reply.'), findsNothing);
+        expect(composer, findsNothing);
+        expect(spokenReplies, ['A spoken reply.']);
+        expect(
+          jsonEncode(bodies.single['messages']),
+          contains('Spoken question'),
+        );
+        expect(
+          jsonEncode(bodies.single['messages']),
+          isNot(contains('Unsent draft')),
+        );
+
+        await tester.runAsync(() async {
+          playback.complete(true);
+          await Future<void>.delayed(Duration.zero);
+        });
+        await tester.pump();
+        expect(listenIds, hasLength(2));
+        expect(find.text('جارٍ الاستماع…'), findsOneWidget);
+
+        if (temporary) {
+          await tester.binding.handlePopRoute();
+        } else {
+          await tester.tap(find.byTooltip('العودة إلى المحادثة'));
+        }
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextField>(composer).controller!.text,
+          'Unsent draft',
+        );
+        expect(
+          find.descendant(
+            of: find.byType(SelectableText),
+            matching: find.text('Spoken question'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('A spoken reply.'), findsOneWidget);
+        if (temporary) {
+          expect(store.messages, isEmpty);
+          await tester.tap(find.byTooltip('الرئيسية'));
+          await tester.pumpAndSettle();
+          expect(find.text('Spoken question'), findsNothing);
+          expect(store.items, isEmpty);
+        } else {
+          expect(store.messages.values.single.map((turn) => turn.text), [
+            'Spoken question',
+            'A spoken reply.',
+          ]);
+        }
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      },
+    );
+  }
+
   testWidgets(
     'missing Android voice offers setup and retries after installation',
     (tester) async {
@@ -2047,8 +2486,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await beginChat(tester);
-    await tester.tap(find.widgetWithText(TextButton, 'main'));
-    await tester.pumpAndSettle();
+    await openSettingsItem(tester, 'المفاتيح');
     expect(
       find.text('في المفتاح أحرف غير صالحة. احذفه وأضفه من جديد.'),
       findsOneWidget,

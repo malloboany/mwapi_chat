@@ -65,32 +65,33 @@ class _ModelTargetDialogState extends State<_ModelTargetDialog> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          DropdownButtonFormField<String>(
-            initialValue: key.id,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: context.tr('المفتاح والبوابة'),
-            ),
-            items: [
-              for (final option in widget.keys.keys)
-                DropdownMenuItem(
-                  value: option.id,
-                  child: Text(
-                    '${option.name} · ${option.gateway.name}',
-                    overflow: TextOverflow.ellipsis,
+          if (widget.keys.keys.length > 1)
+            DropdownButtonFormField<String>(
+              initialValue: key.id,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: context.tr('المفتاح والبوابة'),
+              ),
+              items: [
+                for (final option in widget.keys.keys)
+                  DropdownMenuItem(
+                    value: option.id,
+                    child: Text(
+                      '${option.name} · ${option.gateway.name}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-            ],
-            onChanged: (id) {
-              final selected = widget.keys.byId(id);
-              if (selected == null || selected.id == key.id) return;
-              setState(() {
-                key = selected;
-                model.text = _defaultModel;
-                models = _loadModels();
-              });
-            },
-          ),
+              ],
+              onChanged: (id) {
+                final selected = widget.keys.byId(id);
+                if (selected == null || selected.id == key.id) return;
+                setState(() {
+                  key = selected;
+                  model.text = _defaultModel;
+                  models = _loadModels();
+                });
+              },
+            ),
           FutureBuilder<List<String>>(
             future: models,
             builder: (context, snapshot) {

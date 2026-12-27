@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -115,17 +114,6 @@ class _NotificationPermissionTileState
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  late final Future<String?> version = _version();
-
-  Future<String?> _version() async {
-    try {
-      return await const MethodChannel('mwapi/app')
-          .invokeMethod<String>('version');
-    } catch (_) {
-      return null;
-    }
-  }
-
   Future<void> open(Future<void> Function() action) async {
     await action();
     if (mounted) setState(() {});
@@ -235,16 +223,7 @@ class _SettingsPageState extends State<SettingsPage> {
               },
             ),
             const Divider(height: 32),
-            FutureBuilder<String?>(
-              future: version,
-              builder: (context, snapshot) => Center(
-                child: Text(
-                  '${context.tr('رقم النسخة')} ${snapshot.data ?? '—'}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            ),
-            const Center(child: Credit()),
+            const AppFooter(),
           ],
         ),
       ),

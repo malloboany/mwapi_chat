@@ -1,5 +1,6 @@
 import 'localization.dart';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -216,4 +217,40 @@ class Credit extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Installed app version and the author link, shown in navigation and settings.
+class AppFooter extends StatefulWidget {
+  const AppFooter({super.key});
+
+  @override
+  State<AppFooter> createState() => _AppFooterState();
+}
+
+class _AppFooterState extends State<AppFooter> {
+  late final Future<String?> version = loadVersion();
+
+  Future<String?> loadVersion() async {
+    try {
+      return await const MethodChannel('mwapi/app')
+          .invokeMethod<String>('version');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      FutureBuilder<String?>(
+        future: version,
+        builder: (context, snapshot) => Text(
+          '${context.tr('رقم النسخة')} ${snapshot.data ?? '—'}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+      const Credit(),
+    ],
+  );
 }
