@@ -327,6 +327,15 @@ Future<void> beginChat(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> openHistory(WidgetTester tester, {bool fromChat = false}) async {
+  final button = fromChat
+      ? find.widgetWithText(ListTile, 'سجل المحادثات')
+      : find.widgetWithText(TextButton, 'سجل المحادثات');
+  if (fromChat) await openDrawerItem(tester, button);
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
 Future<void> openDrawerItem(WidgetTester tester, Finder item) async {
   await tester.tap(find.byType(DrawerButton));
   await tester.pumpAndSettle();
@@ -468,6 +477,10 @@ void main() {
   testWidgets('first launch accepts and saves the pasted key', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(const ChatApp());
+    expect(find.byType(BrandLogo), findsOneWidget);
+    expect(find.byType(KeyForm), findsNothing);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(KeyForm), findsNothing);
     await tester.pumpAndSettle();
     expect(find.byType(KeyForm), findsOneWidget);
     await tester.ensureVisible(find.text('حفظ ومتابعة'));
@@ -692,7 +705,8 @@ void main() {
     });
     await tester.pumpWidget(KeyHost(ring, client, store));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ActionChip, 'البحث في المحادثات'));
+    await openHistory(tester);
+    await tester.tap(find.byTooltip('البحث في المحادثات'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Unique archived');
     await tester.pump(const Duration(milliseconds: 400));
@@ -865,16 +879,7 @@ void main() {
     await tester.tap(find.byTooltip('إرسال'));
     await tester.pumpAndSettle();
     expect(find.text('reply 3'), findsOneWidget);
-    await tester.tap(find.byType(DrawerButton));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.widgetWithText(ListTile, 'first'),
-      100,
-      scrollable: find.descendant(
-        of: find.byType(Drawer),
-        matching: find.byType(Scrollable),
-      ),
-    );
+    await openHistory(tester, fromChat: true);
     await tester.tap(find.widgetWithText(ListTile, 'first'));
     await tester.pumpAndSettle();
     expect(find.text('reply 2'), findsOneWidget);
@@ -951,11 +956,9 @@ void main() {
       await tester.pumpAndSettle();
 
       Future<void> openSavedChat() async {
-        final item = find.descendant(
-          of: find.byType(Drawer),
-          matching: find.widgetWithText(ListTile, title),
-        );
-        await openDrawerItem(tester, item);
+        final fromChat = find.byTooltip('الرئيسية').evaluate().isNotEmpty;
+        await openHistory(tester, fromChat: fromChat);
+        final item = find.widgetWithText(ListTile, title);
         await tester.tap(item);
         await tester.pumpAndSettle();
       }
@@ -1383,16 +1386,7 @@ void main() {
     expect(store.messages[2]!.last.attachment!.mime, 'image/png');
 
     // The first chat brings its own key back.
-    await tester.tap(find.byType(DrawerButton));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.widgetWithText(ListTile, 'hi'),
-      100,
-      scrollable: find.descendant(
-        of: find.byType(Drawer),
-        matching: find.byType(Scrollable),
-      ),
-    );
+    await openHistory(tester, fromChat: true);
     await tester.tap(find.widgetWithText(ListTile, 'hi'));
     await tester.pumpAndSettle();
     expect(find.text('claude-test'), findsOneWidget);
@@ -1800,6 +1794,7 @@ void main() {
     await tester.pumpWidget(KeyHost(ring, client, store));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
+    await openHistory(tester);
     await tester.tap(find.widgetWithText(ListTile, 'old'));
     await tester.pumpAndSettle();
     final host = tester.state<KeyHostState>(find.byType(KeyHost));
@@ -1968,6 +1963,7 @@ void main() {
     );
     await tester.pumpWidget(KeyHost(ring, client, history));
     await tester.pumpAndSettle();
+    await openHistory(tester);
     await tester.tap(find.widgetWithText(ListTile, 'Usage question'));
     await tester.pumpAndSettle();
 
@@ -2020,6 +2016,7 @@ void main() {
     });
     await tester.pumpWidget(KeyHost(ring, client, store));
     await tester.pumpAndSettle();
+    await openHistory(tester);
     await tester.tap(find.widgetWithText(ListTile, 'Question'));
     await tester.pumpAndSettle();
     final regenerate = find.byTooltip('إعادة توليد الرد في فرع جديد');
@@ -2095,11 +2092,28 @@ void main() {
       expect(find.text('done'), findsOneWidget);
     }
 
-    await beginChat(tester);
     final field = find.byType(TextField);
     final enableTemporary = find.byTooltip('تحويل إلى محادثة مؤقتة');
     final disableTemporary = find.byTooltip('إيقاف المحادثة المؤقتة');
     final banner = find.textContaining('محادثة مؤقتة. تُحذف');
+    final newChat = find.widgetWithText(FilledButton, 'محادثة جديدة');
+    final temporaryChat = find.widgetWithText(FilledButton, 'محادثة مؤقتة');
+    final history = find.widgetWithText(TextButton, 'سجل المحادثات');
+    expect(tester.getTopLeft(newChat).dy, tester.getTopLeft(temporaryChat).dy);
+    expect(
+      tester.getCenter(find.byType(BrandLogo)).dy,
+      lessThan(tester.getCenter(newChat).dy),
+    );
+    expect(
+      tester.getCenter(history).dy,
+      greaterThan(tester.getCenter(newChat).dy),
+    );
+    await tester.tap(temporaryChat);
+    await tester.pumpAndSettle();
+    expect(banner, findsOneWidget);
+    await tester.tap(find.byTooltip('الرئيسية'));
+    await tester.pumpAndSettle();
+    await beginChat(tester);
     await tester.enterText(field, 'Remember general private fact');
     await tester.tap(enableTemporary);
     await tester.pumpAndSettle();
@@ -2195,6 +2209,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
 
+      await openHistory(tester);
       final delete = find.byTooltip('حذف General chat');
       await tester.ensureVisible(delete);
       await tester.tap(delete);
@@ -2209,6 +2224,9 @@ void main() {
       expect(store.items.values.single.title, 'Project chat');
       expect(store.messages, hasLength(1));
       expect(find.text('General chat'), findsNothing);
+      expect(find.text('Project chat'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       await openSettingsItem(tester, 'حذف جميع المحادثات');
       await tester.tap(find.widgetWithText(FilledButton, 'حذف'));
@@ -2349,7 +2367,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('New chat'), findsOneWidget);
-      expect(find.text('Temporary chat · Incognito'), findsOneWidget);
+      expect(find.text('Temporary chat'), findsOneWidget);
       await tester.tap(find.text('New chat'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Send'), findsOneWidget);
@@ -2624,6 +2642,7 @@ void main() {
       await tester.pumpWidget(KeyHost(ring, client, store));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
+      await openHistory(tester);
       await tester.tap(find.widgetWithText(ListTile, 'مرحبا'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('قراءة الرد صوتياً'));

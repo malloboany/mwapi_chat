@@ -19,9 +19,6 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   Telemetry.initialize();
   runApp(const ChatApp());
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    Telemetry.call<bool>('initialNotificationPermission');
-  });
 }
 
 class ChatApp extends StatefulWidget {
@@ -42,6 +39,7 @@ class _ChatAppState extends State<ChatApp> {
   String? braveKey;
   WebMode webMode = WebMode.auto;
   bool loadFailed = false;
+  bool showSplash = true;
   AppPreferences preferences = const AppPreferences();
   AssistantConfig assistantConfig = const AssistantConfig();
   static final assistantStore = AssistantConfigStore(store.vault);
@@ -50,6 +48,14 @@ class _ChatAppState extends State<ChatApp> {
   void initState() {
     super.initState();
     load();
+  }
+
+  void finishSplash() {
+    if (!mounted || !showSplash) return;
+    setState(() => showSplash = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Telemetry.call<bool>('initialNotificationPermission');
+    });
   }
 
   Future<void> load() async {
@@ -134,8 +140,9 @@ class _ChatAppState extends State<ChatApp> {
         ],
         theme: Brand.theme(Brightness.light),
         darkTheme: Brand.theme(Brightness.dark),
-        home: switch (keys) {
-          null when loadFailed => Scaffold(
+        home: switch ((showSplash, keys)) {
+          (true, _) => _SplashScreen(onFinished: finishSplash),
+          (false, null) when loadFailed => Scaffold(
             body: Builder(
               builder: (context) => Center(
                 child: TextButton(
@@ -148,14 +155,14 @@ class _ChatAppState extends State<ChatApp> {
               ),
             ),
           ),
-          null => const Scaffold(
+          (false, null) => const Scaffold(
             body: Center(child: CircularProgressIndicator()),
           ),
-          final ring when ring.active == null => KeyForm(
+          (false, final ring?) when ring.active == null => KeyForm(
             (name, key, gateway) =>
                 save(Keyring.empty.add(name, key, gateway: gateway)),
           ),
-          final ring => Conversation(
+          (false, final ring?) => Conversation(
             keys: ring,
             saveKeys: save,
             client: client,
@@ -168,6 +175,42 @@ class _ChatAppState extends State<ChatApp> {
             saveWebMode: saveWebMode,
           ),
         },
+      ),
+    );
+  }
+}
+
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen({required this.onFinished});
+
+  final VoidCallback onFinished;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: Brand.night),
+        child: Center(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 850),
+            curve: Curves.easeOutCubic,
+            onEnd: () {
+              WidgetsBinding.instance.addPostFrameCallback((_) => onFinished());
+            },
+            builder: (context, progress, child) => Opacity(
+              opacity: .25 + .75 * progress,
+              child: Transform.scale(scale: .78 + .22 * progress, child: child),
+            ),
+            child: Semantics(
+              label: context.l10n.appTitle,
+              child: const BrandLogo(size: 120),
+            ),
+          ),
+        ),
       ),
     );
   }

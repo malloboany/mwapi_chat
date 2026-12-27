@@ -1067,7 +1067,11 @@ class _ConversationState extends State<Conversation>
       });
     } catch (_) {
       if (mounted) {
-        setState(() => error = appSource.couldNotDeleteTheConversationTryAgain);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.couldNotDeleteTheConversationTryAgain),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => loading = false);
@@ -1349,15 +1353,12 @@ class _ConversationState extends State<Conversation>
     return allowed;
   }
 
-  Future<void> openChatSearch() async {
-    closeDrawer();
-    if (locked || storageFailed || unsavedReply != null) return;
-    endVoiceMode();
+  Future<ChatSearchHit?> openChatSearch(BuildContext page) async {
     try {
       final store = await widget.history;
-      if (!mounted) return;
-      final hit = await Navigator.push<ChatSearchHit>(
-        context,
+      if (!page.mounted) return null;
+      return await Navigator.push<ChatSearchHit>(
+        page,
         MaterialPageRoute(
           builder: (screen) => ChatSearchPage(
             store,
@@ -1373,11 +1374,13 @@ class _ConversationState extends State<Conversation>
           ),
         ),
       );
-      if (hit != null && mounted) {
-        await openThread(hit.thread, turnId: hit.turnId);
-      }
     } catch (_) {
-      if (mounted) setState(() => error = appSource.couldNotSearchChats);
+      if (page.mounted) {
+        ScaffoldMessenger.of(
+          page,
+        ).showSnackBar(SnackBar(content: Text(page.l10n.couldNotSearchChats)));
+      }
+      return null;
     }
   }
 
@@ -2386,67 +2389,167 @@ class _ConversationState extends State<Conversation>
     ];
   }
 
-  Widget newChatButton(BuildContext context, {required bool busy}) =>
-      FilledButton.icon(
-        onPressed: busy || storageFailed ? null : () => startChat(),
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-        icon: const Icon(Icons.add_rounded),
-        label: Text(context.l10n.newChat),
-      );
-
-  List<Widget> historyItems(BuildContext context, {required bool busy}) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              context.l10n.conversationHistory,
-              style: theme.textTheme.titleMedium,
+  Future<void> openHistory() async {
+    closeDrawer();
+    if (locked || storageFailed || unsavedReply != null) return;
+    endVoiceMode();
+    var deleting = false;
+    final selection = await Navigator.push<({Thread thread, int? turnId})>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StatefulBuilder(
+          builder: (page, refresh) => Scaffold(
+            appBar: AppBar(
+              title: Text(page.l10n.conversationHistory),
+              actions: [
+                IconButton(
+                  tooltip: page.l10n.chatSearch,
+                  icon: const Icon(Icons.search),
+                  onPressed: deleting
+                      ? null
+                      : () async {
+                          final hit = await openChatSearch(page);
+                          if (hit != null && page.mounted) {
+                            Navigator.pop(page, (
+                              thread: hit.thread,
+                              turnId: hit.turnId,
+                            ));
+                          }
+                        },
+                ),
+              ],
+            ),
+            body: SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 840),
+                  child: threads.isEmpty
+                      ? Center(child: Text(page.l10n.noSavedConversationsYet))
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                          itemCount: threads.length,
+                          itemBuilder: (context, index) {
+                            final thread = threads[index];
+                            return ListTile(
+                              selected: current?.id == thread.id,
+                              leading: const Icon(
+                                Icons.chat_bubble_outline_rounded,
+                              ),
+                              title: Text(
+                                thread.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: thread.projectId == null
+                                  ? null
+                                  : Text(
+                                      projectName(thread.projectId) ??
+                                          page.l10n.project,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                              onTap: deleting
+                                  ? null
+                                  : () =>
+                                        Navigator.pop<
+                                          ({Thread thread, int? turnId})
+                                        >(page, (thread: thread, turnId: null)),
+                              trailing: IconButton(
+                                tooltip: page.l10n.deleteNamedItem(
+                                  thread.title,
+                                ),
+                                icon: const Icon(Icons.delete_outline_rounded),
+                                onPressed: deleting
+                                    ? null
+                                    : () async {
+                                        refresh(() => deleting = true);
+                                        await deleteConversation(thread);
+                                        if (page.mounted) {
+                                          refresh(() => deleting = false);
+                                        }
+                                      },
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ),
             ),
           ),
-          IconButton(
-            tooltip: context.l10n.chatSearch,
-            onPressed: busy || storageFailed ? null : openChatSearch,
-            icon: const Icon(Icons.search),
-          ),
-        ],
+        ),
       ),
-      if (threads.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Text(
-            context.l10n.noSavedConversationsYet,
-            style: TextStyle(color: colors.onSurfaceVariant),
-          ),
-        ),
-      for (final thread in threads)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          selected: current?.id == thread.id,
-          leading: const Icon(Icons.chat_bubble_outline_rounded, size: 19),
-          title: Text(
-            thread.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: thread.projectId == null
-              ? null
-              : Text(
-                  projectName(thread.projectId) ?? context.l10n.project,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    );
+    if (selection != null && mounted) {
+      await openThread(selection.thread, turnId: selection.turnId);
+    }
+  }
+
+  Widget homeContent(BuildContext context, {required bool busy}) {
+    final colors = Theme.of(context).colorScheme;
+    final buttonStyle = FilledButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+    );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 64),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 408),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const BrandLogo(size: 104),
+            const SizedBox(height: 28),
+            IntrinsicHeight(
+              child: Row(
+                spacing: 12,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      style: buttonStyle,
+                      onPressed: busy || storageFailed
+                          ? null
+                          : () => startChat(),
+                      child: _HomeButtonLabel(
+                        icon: Icons.add_rounded,
+                        label: context.l10n.newChat,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: FilledButton.tonal(
+                      style: buttonStyle,
+                      onPressed: busy
+                          ? null
+                          : () => startChat(privateChat: true),
+                      child: _HomeButtonLabel(
+                        icon: Icons.visibility_off_outlined,
+                        label: context.l10n.temporaryChat,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextButton.icon(
+              onPressed: busy || storageFailed ? null : openHistory,
+              icon: const Icon(Icons.history_rounded),
+              label: Text(context.l10n.conversationHistory),
+            ),
+            if (loading) const LinearProgressIndicator(),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  context.tr(error!),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colors.error),
                 ),
-          onTap: busy ? null : () => openThread(thread),
-          trailing: IconButton(
-            tooltip: context.l10n.deleteNamedItem((thread.title).toString()),
-            icon: const Icon(Icons.delete_outline_rounded),
-            onPressed: locked ? null : () => deleteConversation(thread),
-          ),
+              ),
+          ],
         ),
-    ];
+      ),
+    );
   }
 
   Widget voiceLanguageMenu() => PopupMenuButton<String>(
@@ -2524,28 +2627,31 @@ class _ConversationState extends State<Conversation>
       },
       child: Scaffold(
         key: scaffoldKey,
+        extendBodyBehindAppBar: onHome,
         onDrawerChanged: (open) {
           if (open) endVoiceMode();
         },
         appBar: AppBar(
           titleSpacing: 4,
-          shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
-          title: Text(
-            onHome
-                ? context.l10n.appTitle
-                : temporary
-                ? (activeProject == null
-                      ? context.l10n.temporaryChat
-                      : context.l10n.temporaryChatForProject(
-                          (activeProject!.name).toString(),
-                        ))
-                : current?.title ??
-                      activeAssistant?.name ??
-                      activeProject?.name ??
-                      context.l10n.newChat,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          shape: onHome
+              ? null
+              : Border(bottom: BorderSide(color: colors.outlineVariant)),
+          title: onHome
+              ? null
+              : Text(
+                  temporary
+                      ? (activeProject == null
+                            ? context.l10n.temporaryChat
+                            : context.l10n.temporaryChatForProject(
+                                (activeProject!.name).toString(),
+                              ))
+                      : current?.title ??
+                            activeAssistant?.name ??
+                            activeProject?.name ??
+                            context.l10n.newChat,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
           actions: [
             if (!onHome)
               IconButton(
@@ -2694,7 +2800,12 @@ class _ConversationState extends State<Conversation>
                     ...drawerActions(context, busy: busy),
                     const Divider(height: 20),
                     ...projectItems(context, busy: busy),
-                    ...historyItems(context, busy: busy),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.history_rounded),
+                      title: Text(context.l10n.conversationHistory),
+                      onTap: busy || storageFailed ? null : openHistory,
+                    ),
                   ],
                 ),
               ),
@@ -2710,27 +2821,12 @@ class _ConversationState extends State<Conversation>
           ),
         ),
         body: SafeArea(
+          top: !onHome,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 840),
               child: onHome
-                  ? ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-                      children: [
-                        if (loading) const LinearProgressIndicator(),
-                        if (error != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              context.tr(error!),
-                              style: TextStyle(color: colors.error),
-                            ),
-                          ),
-                        newChatButton(context, busy: busy),
-                        const SizedBox(height: 8),
-                        ...historyItems(context, busy: busy),
-                      ],
-                    )
+                  ? homeContent(context, busy: busy)
                   : Column(
                       children: [
                         if (temporary)
@@ -3097,6 +3193,26 @@ class _ConversationState extends State<Conversation>
       ),
     );
   }
+}
+
+class _HomeButtonLabel extends StatelessWidget {
+  const _HomeButtonLabel({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        Icon(icon, size: 22),
+        Text(label, textAlign: TextAlign.center),
+      ],
+    ),
+  );
 }
 
 /// A rounded button above the chat for selecting the model.
