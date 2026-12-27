@@ -13,6 +13,7 @@ import 'scheduled_tasks.dart';
 import 'workspace_library.dart';
 import 'usage_dashboard.dart';
 import 'backup_store.dart';
+import 'context_compaction.dart';
 
 class History {
   History(this.db);
@@ -21,7 +22,7 @@ class History {
   static Future<History> open() async {
     final db = await openDatabase(
       'mwapi_chat.db',
-      version: 11,
+      version: 12,
       onCreate: (db, _) async {
         await db.execute(
           'CREATE TABLE threads(id INTEGER PRIMARY KEY, title TEXT NOT NULL, model TEXT NOT NULL, updated INTEGER NOT NULL, key TEXT, project INTEGER, assistant TEXT, parent INTEGER)',
@@ -37,6 +38,7 @@ class History {
         await WorkspaceLibrary.create(db);
         await UsageLedger.create(db);
         await BackupStore.createSyncState(db);
+        await _createConversationSummaries(db);
       },
       onUpgrade: (db, from, _) async {
         if (from < 2) {
@@ -71,6 +73,7 @@ class History {
           await UsageLedger.create(db);
           await BackupStore.createSyncState(db);
         }
+        if (from < 12) await _createConversationSummaries(db);
       },
     );
     return History(db);
@@ -228,6 +231,55 @@ class History {
     }
     return messages;
   }
+
+  static Future<void> _createConversationSummaries(Database db) async {
+    await db.execute(
+      'CREATE TABLE conversation_summaries(chat INTEGER PRIMARY KEY, '
+      'covered_turns INTEGER NOT NULL, text TEXT NOT NULL)',
+    );
+    // Also clears this derived cache when backup restore replaces the history.
+    await db.execute(
+      'CREATE TRIGGER delete_conversation_summary AFTER DELETE ON threads '
+      'BEGIN DELETE FROM conversation_summaries WHERE chat = OLD.id; END',
+    );
+  }
+
+  Future<ConversationSummary?> conversationSummary(int id) async {
+    final rows = await db.query(
+      'conversation_summaries',
+      where: 'chat = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    return ConversationSummary(
+      row['covered_turns'] as int,
+      row['text'] as String,
+    );
+  }
+
+  Future<void> saveConversationSummary(int id, ConversationSummary summary) =>
+      db.transaction((tx) async {
+        final count = Sqflite.firstIntValue(
+          await tx.rawQuery('SELECT COUNT(*) FROM turns WHERE chat = ?', [id]),
+        )!;
+        if (summary.coveredTurns <= 0 || summary.coveredTurns >= count) return;
+        final existing = await tx.query(
+          'conversation_summaries',
+          columns: ['covered_turns'],
+          where: 'chat = ?',
+          whereArgs: [id],
+        );
+        if (existing.isNotEmpty &&
+            (existing.single['covered_turns'] as int) >= summary.coveredTurns) {
+          return;
+        }
+        await tx.insert('conversation_summaries', {
+          'chat': id,
+          'covered_turns': summary.coveredTurns,
+          'text': summary.text,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      });
 
   Future<void> deleteThread(int id) => db.transaction((tx) async {
     await tx.delete('library_items', where: 'thread_id = ?', whereArgs: [id]);
@@ -387,6 +439,12 @@ class History {
     }
     await tx.rawInsert(
       'INSERT INTO artifact_versions(chat, turn_index, artifact_index, revision, code, created) SELECT ?, turn_index, artifact_index, revision, code, created FROM artifact_versions WHERE chat = ? AND turn_index < ?',
+      [id, source.id, count],
+    );
+    await tx.execute(
+      'INSERT INTO conversation_summaries(chat, covered_turns, text) '
+      'SELECT ?, covered_turns, text FROM conversation_summaries '
+      'WHERE chat = ? AND covered_turns <= ?',
       [id, source.id, count],
     );
     return Thread(

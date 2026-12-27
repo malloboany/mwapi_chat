@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show compute, debugPrint, kDebugMode;
@@ -9,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
 import 'chat.dart';
+import 'context_compaction.dart';
 import 'ocr.dart';
 import 'deep_research.dart';
 import 'file_knowledge.dart';
@@ -52,6 +54,7 @@ class Mwapi {
   final http.Client client;
   final String key;
   final Gateway gateway;
+  final _contextLimits = <String, int>{};
 
   Future<http.StreamedResponse> _send(
     String path,
@@ -232,13 +235,23 @@ class Mwapi {
   Future<List<String>> models() async {
     final data = (await _request('/v1/models'))['data'];
     if (data is! List) throw const ChatError('تعذّر قراءة قائمة النماذج.');
-    return data
-        .whereType<Json>()
-        .map((e) => e['id'])
-        .whereType<String>()
-        .where((s) => s.isNotEmpty)
-        .toSet()
-        .toList();
+    _contextLimits.clear();
+    final ids = <String>{};
+    for (final entry in data.whereType<Json>()) {
+      final id = entry['id'];
+      if (id is! String || id.isEmpty) continue;
+      ids.add(id);
+      final topProvider = entry['top_provider'];
+      final knownLimits = [
+        entry['context_length'],
+        entry['context_window'],
+        if (topProvider is Json) topProvider['context_length'],
+      ].whereType<int>().where((limit) => limit >= 1024);
+      if (knownLimits.isNotEmpty) {
+        _contextLimits[id] = knownLimits.reduce(math.min);
+      }
+    }
+    return ids.toList();
   }
 
   Future<Json> usage() => _request('/v1/usage');
@@ -293,6 +306,7 @@ class Mwapi {
     List<Turn> turns, {
     WebMode webMode = WebMode.off,
     ChatContext context = const ChatContext(),
+    ContextCompaction? compaction,
     bool streaming = true,
     void Function(String text)? onText,
     void Function(String status)? onStatus,
@@ -338,6 +352,7 @@ class Mwapi {
       onStatus,
       abort,
       research,
+      compaction,
     );
     if (plan == null) return answer;
     return Turn(
@@ -377,6 +392,7 @@ class Mwapi {
     void Function(String)? onStatus,
     Future<void>? abort,
     ResearchEvidence? research,
+    ContextCompaction? compaction,
   ) async {
     final pdf =
         turns.any((t) => t.role == 'user' && (t.attachment?.isPdf ?? false)) ||
@@ -399,6 +415,7 @@ class Mwapi {
           onStatus,
           abort,
           research,
+          compaction: compaction,
         );
       } on ChatError catch (e) {
         if (gateway.protocol != GatewayProtocol.sub2api ||
@@ -421,6 +438,7 @@ class Mwapi {
       onStatus,
       abort,
       research,
+      compaction: compaction,
     );
   }
 
@@ -433,6 +451,16 @@ class Mwapi {
         ).hasMatch(reason);
   }
 
+  static final _contextError = RegExp(
+    r'context_length_exceeded|context window|context (length|limit)|too many (input )?tokens|input (is )?too long|prompt (is )?too long',
+    caseSensitive: false,
+  );
+
+  static bool _oversized(ChatError error) =>
+      error.status == 413 ||
+      (const {400, 422}.contains(error.status) &&
+          _contextError.hasMatch(error.reason ?? ''));
+
   Future<Turn> _chat(
     String model,
     List<Turn> turns,
@@ -443,10 +471,22 @@ class Mwapi {
     void Function(String)? onText,
     void Function(String)? onStatus,
     Future<void>? abort,
-    ResearchEvidence? research,
-  ) async {
+    ResearchEvidence? research, {
+    ContextCompaction? compaction,
+    bool summaryMode = false,
+  }) async {
     final path = anthropic ? '/v1/messages' : '/v1/chat/completions';
     final capability = '$path:$model';
+    final contextLimit = _contextLimits[model] ?? 16384;
+    final int outputLimit = summaryMode
+        ? math.min(ContextCompaction.summaryOutput, contextLimit ~/ 3)
+        : compaction == null
+        ? 4096
+        : math.min(4096, contextLimit ~/ 3);
+    final int inputBudget = math.max(
+      512,
+      contextLimit - outputLimit - math.max(256, contextLimit ~/ 20),
+    );
     var cancelled = false;
     abort?.then((_) => cancelled = true);
     void checkCancelled() {
@@ -494,7 +534,9 @@ class Mwapi {
     final productivity = ProductivityTools(knowledge);
     bool inlineFile(Attachment file) =>
         knowledge.inlineFile(file, pdf: pdfs[file]);
-    final messages = turns.map((turn) {
+    final renderedHistory = <int, Json>{};
+    Json renderTurn(int index) => renderedHistory.putIfAbsent(index, () {
+      final turn = turns[index];
       final file = turn.role == 'user' ? turn.attachment : null;
       final message = file != null && !inlineFile(file)
           ? Turn(
@@ -503,26 +545,22 @@ class Mwapi {
             )
           : turn;
       return anthropic ? message.toApi() : message.toOpenAi();
-    }).toList();
-    // The references become part of the first user message, preserving the
-    // API's role ordering and the message's original attachment.
+    });
     final inlineProjectFiles = context.files.where(inlineFile).toList();
-    if (inlineProjectFiles.isNotEmpty) {
-      final first = messages.firstWhere((message) => message['role'] == 'user');
-      final original = first['content'];
-      first['content'] = [
+    final projectBlocks = [
+      if (inlineProjectFiles.isNotEmpty) ...[
         {'type': 'text', 'text': 'Shared project reference files:'},
         for (final file in inlineProjectFiles)
           ...((anthropic
                   ? Turn('user', '', attachment: file).toApi()
                   : Turn('user', '', attachment: file).toOpenAi())['content']
               as List),
-        if (original is List)
-          ...original
-        else
-          {'type': 'text', 'text': original},
-      ];
-    }
+      ],
+    ];
+    var messages = <Json>[];
+    var preparedContext = false;
+    var contextRetried = false;
+    var incompleteContext = false;
     final sources = <String, WebSource>{
       for (final source in research?.sources ?? const <WebSource>[])
         source.url: source,
@@ -556,6 +594,7 @@ class Mwapi {
     Turn collectedReply(String text, {String? problem}) {
       final notices = [
         ...memoryNotices,
+        if (incompleteContext) 'تم إرسال سياق مختصر من المحادثة. يمكنك الرجوع إلى الرسائل الأصلية في السجل.',
         if (research != null)
           'بحث متعمّق: ${research.queries.length} محاور، ${research.pages.length} صفحات مقروءة${research.failures > 0 ? '، ${research.failures} عمليات تعذّرت' : ''}.',
         if (knowledge.used.isNotEmpty)
@@ -607,8 +646,7 @@ class Mwapi {
         for (final source in turn.sources) source.url,
     };
 
-    void appendEvidence(String text, {bool beforeQuestion = false}) {
-      final last = messages.last;
+    void addEvidence(Json last, String text, {bool beforeQuestion = false}) {
       if (last['content'] is List) {
         final blocks = List.of(last['content'] as List);
         final index =
@@ -624,6 +662,63 @@ class Mwapi {
         last['content'] = beforeQuestion
             ? '$text\n\n${last['content']}'
             : '${last['content']}\n\n$text';
+      }
+    }
+
+    final questionEvidence = <({String text, bool beforeQuestion})>[];
+    void appendEvidence(String text, {bool beforeQuestion = false}) {
+      questionEvidence.add((text: text, beforeQuestion: beforeQuestion));
+      if (messages.isNotEmpty) {
+        addEvidence(messages.last, text, beforeQuestion: beforeQuestion);
+      }
+    }
+
+    void prependBlocks(Json message, List<Object?> additions) {
+      if (additions.isEmpty) return;
+      final original = message['content'];
+      message['content'] = [
+        ...additions,
+        if (original is List)
+          ...original
+        else
+          {'type': 'text', 'text': original},
+      ];
+    }
+
+    Future<String?> summarize(String prompt) async {
+      onStatus?.call('جارٍ تلخيص سياق المحادثة…');
+      try {
+        final result = await _chat(
+          model,
+          [Turn('user', prompt)],
+          anthropic,
+          WebMode.off,
+          const ChatContext(),
+          false,
+          null,
+          null,
+          abort,
+          null,
+          summaryMode: true,
+        );
+        checkCancelled();
+        if (result.input case final count?) {
+          input += count;
+          hasInput = true;
+        }
+        if (result.output case final count?) {
+          output += count;
+          hasOutput = true;
+        }
+        return result.text;
+      } on ChatError catch (error) {
+        checkCancelled();
+        if (gateway.protocol == GatewayProtocol.sub2api &&
+            error.status == 403 &&
+            (error.reason?.contains('does not allow /v1/messages') ?? false)) {
+          rethrow;
+        }
+        return null;
       }
     }
 
@@ -795,7 +890,6 @@ class Mwapi {
           );
         }
       }
-      onStatus?.call('جارٍ الاتصال بخدمة النموذج…');
       final offerTools = useTools && round < 5 && calls < 8;
       final instructions = [
         if (webEnabled)
@@ -809,21 +903,63 @@ class Mwapi {
         if (research != null) 'Write a structured deep-research report in the user’s language. Address each research question, compare independent evidence, distinguish pages actually read from search snippets, and cite actual source links near claims. Explain gaps, conflicts and failed retrievals. Do not invent sources or claim verification when no pages were read. Include a concise conclusion and the current date.',
         if (context.memoryEnabled && !offerTools) 'Memory write tools are unavailable. Do not claim to save or forget anything.',
       ].join('\n\n');
+      if (!preparedContext) {
+        final window = compaction == null || turns.last.role != 'user'
+            ? null
+            : await compaction.prepare(
+                turns: turns,
+                render: renderTurn,
+                inputBudget: inputBudget,
+                overhead: ContextCompaction.estimate([
+                  instructions,
+                  projectBlocks,
+                  for (final evidence in questionEvidence) evidence.text,
+                  if (useTools) definitions,
+                ]),
+                projectMediaBytes: ContextCompaction.mediaBytes(projectBlocks),
+                tighter: contextRetried,
+                summarize: summarize,
+              );
+        checkCancelled();
+        incompleteContext = window?.incomplete ?? false;
+        messages = [
+          for (var i = window?.start ?? 0; i < turns.length; i++)
+            Json.of(renderTurn(i)),
+        ];
+        final memory = window?.memory;
+        if (memory != null || projectBlocks.isNotEmpty) {
+          final first = messages.firstWhere(
+            (message) => message['role'] == 'user',
+          );
+          if (memory != null) addEvidence(first, memory, beforeQuestion: true);
+          prependBlocks(first, projectBlocks);
+        }
+        prependBlocks(messages.last, window?.visuals ?? const []);
+        for (final evidence in questionEvidence) {
+          addEvidence(
+            messages.last,
+            evidence.text,
+            beforeQuestion: evidence.beforeQuestion,
+          );
+        }
+        preparedContext = true;
+      }
+      onStatus?.call('جارٍ الاتصال بخدمة النموذج…');
       final hasInstructions = instructions.isNotEmpty;
       final useSystem = !_noSystem.contains(capability);
       if (!useSystem &&
           hasInstructions &&
           !embeddedInstructions &&
           round == 0) {
-        appendEvidence(instructions);
+        addEvidence(messages.last, instructions);
         embeddedInstructions = true;
       }
       final body = <String, dynamic>{
         'model': model,
         if (!anthropic && _completionTokens.contains(capability))
-          'max_completion_tokens': 4096
+          'max_completion_tokens': outputLimit
         else
-          'max_tokens': 4096,
+          'max_tokens': outputLimit,
         if (stream) 'stream': true,
         if (stream && !anthropic && !_noStreamUsage.contains(capability))
           'stream_options': {'include_usage': true},
@@ -984,6 +1120,21 @@ class Mwapi {
           }
           rethrow;
         }
+        if (compaction != null && round == 0 && calls == 0 && _oversized(e)) {
+          if (!contextRetried &&
+              turns.where((turn) => turn.role == 'user').length > 1) {
+            contextRetried = true;
+            preparedContext = false;
+            embeddedInstructions = false;
+            round--;
+            continue;
+          }
+          throw ChatError(
+            'حجم السياق المتبقي أكبر من حد النموذج. جرّب تقصير الرسالة أو إرفاق ملف أصغر.',
+            status: e.status,
+            reason: e.reason,
+          );
+        }
         if (stream &&
             !anthropic &&
             !_noStreamUsage.contains(capability) &&
@@ -1047,6 +1198,9 @@ class Mwapi {
         hasOutput = true;
       }
       final requests = result.tools;
+      if (summaryMode && const {'length', 'max_tokens'}.contains(result.stop)) {
+        throw const ChatError('توقّف النموذج قبل إكمال الخلاصة.');
+      }
       if (requests.isEmpty) {
         if (forced && offerTools && round == 0) {
           // Some compatible gateways accept the tool schema but ignore a forced tool choice.

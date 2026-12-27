@@ -103,7 +103,8 @@ Open Settings from the home toolbar or the **More** menu in a chat. Choose Arabi
 #### Conversations and attachments
 
 - Text responses support Markdown headings, lists, tables, code and clickable links, with a button for copying the original reply.
-- Attach one image or file per message. Attachments are saved with the conversation and sent again as part of its context when requesting a subsequent reply.
+- Attach one image or file per message. Attachments are saved with the conversation. Follow-up replies can use recent attachments, relevant excerpts from older files, or an older image or PDF when the question refers to it and it fits the request.
+- Long chats automatically summarize older turns and send the summary with the latest messages through Chat Completions or Messages. The app estimates the request size using the model's context limit when the gateway provides it. The complete transcript remains available in the history, search, export and backups. A summary update uses a separate request to the selected model and gateway and can add time and usage charges. Saved chats cache summaries on the device, and temporary chats keep them in memory for the current session.
 
 | File type | Limit and behavior |
 | --- | --- |
@@ -373,7 +374,8 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 #### المحادثات والمرفقات
 
 - تظهر الردود بتنسيق Markdown مع العناوين والقوائم والجداول والكود والروابط القابلة للفتح، ويمكن نسخ الرد الأصلي.
-- يمكن إرفاق صورة أو ملف واحد لكل رسالة. تُحفظ المرفقات ضمن المحادثة ويُعاد إرسالها مع سياقها عند طلب رد لاحق.
+- يمكن إرفاق صورة أو ملف واحد لكل رسالة. تُحفظ المرفقات ضمن المحادثة. تستطيع ردود المتابعة استخدام المرفقات الحديثة ومقاطع من الملفات الأقدم، أو إرسال صورة أو مستند PDF قديم إذا أشار إليه السؤال وكان حجمه ملائماً للطلب.
+- يلخّص التطبيق الرسائل الأقدم تلقائياً في المحادثات الطويلة، ويرسل الخلاصة مع أحدث الرسائل عبر Chat Completions أو Messages. يقدّر حجم الطلب حسب حد سياق النموذج عندما توفّره البوابة. يبقى النص الأصلي كاملاً في السجل والبحث والتصدير والنسخ الاحتياطية. يحدّث التطبيق الخلاصة بطلب منفصل إلى النموذج والبوابة المحدّدين، وقد يزيد ذلك وقت الانتظار وكلفة الاستخدام. تُحفظ الخلاصة على الجهاز للمحادثات المحفوظة، وفي الذاكرة طوال الجلسة للمحادثات المؤقتة.
 
 | نوع الملف | الحد وطريقة التعامل |
 | --- | --- |

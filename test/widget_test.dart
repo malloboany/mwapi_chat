@@ -18,6 +18,7 @@ import 'package:mwapi_chat/voice.dart';
 import 'package:html/parser.dart' as html;
 import 'package:mwapi_chat/brand.dart';
 import 'package:mwapi_chat/chat.dart';
+import 'package:mwapi_chat/context_compaction.dart';
 import 'package:mwapi_chat/conversation.dart';
 import 'package:mwapi_chat/drawing.dart';
 import 'package:mwapi_chat/files.dart';
@@ -38,6 +39,7 @@ import 'package:sqflite/sqflite.dart';
 class MemoryHistory implements History {
   final items = <int, Thread>{};
   final messages = <int, List<Turn>>{};
+  final summaries = <int, ConversationSummary>{};
   @override
   Database get db => throw UnsupportedError('test');
   @override
@@ -92,6 +94,10 @@ class MemoryHistory implements History {
     );
     items[id] = fork;
     messages[id] = messages[source.id]!.take(count).toList();
+    final summary = summaries[source.id];
+    if (summary != null && summary.coveredTurns <= count) {
+      summaries[id] = summary;
+    }
     for (final entry in revisions.entries.toList()) {
       if (entry.key.$1 == source.id && entry.key.$2 < count) {
         revisions[(id, entry.key.$2, entry.key.$3)] = [...entry.value];
@@ -118,9 +124,21 @@ class MemoryHistory implements History {
   @override
   Future<List<Turn>> turns(int id) async => [...messages[id]!];
   @override
+  Future<ConversationSummary?> conversationSummary(int id) async =>
+      summaries[id];
+  @override
+  Future<void> saveConversationSummary(
+    int id,
+    ConversationSummary summary,
+  ) async {
+    summaries[id] = summary;
+  }
+
+  @override
   Future<void> deleteThread(int id) async {
     items.remove(id);
     messages.remove(id);
+    summaries.remove(id);
     revisions.removeWhere((key, _) => key.$1 == id);
   }
 
@@ -128,6 +146,7 @@ class MemoryHistory implements History {
   Future<void> deleteAllThreads() async {
     items.clear();
     messages.clear();
+    summaries.clear();
     revisions.clear();
   }
 
@@ -858,6 +877,121 @@ void main() {
     expect(find.text('reply 3'), findsNothing);
     expect(store.messages[1], hasLength(2));
   });
+
+  testWidgets(
+    'a long saved chat keeps its transcript and reloads its summary',
+    (tester) async {
+      final store = MemoryHistory();
+      final ring = Keyring.empty.add('Claude', 'example-key');
+      final key = ring.active!;
+      final filler = List.filled(175, 'تفاصيل').join(' ');
+      const model = 'claude-test';
+      const title = 'Archived chat';
+      const summary = 'The old conversation agreed on a plan.';
+      var thread = await store.append(
+        null,
+        model,
+        key.id,
+        const Turn('user', title),
+      );
+      thread = await store.append(
+        thread,
+        model,
+        key.id,
+        Turn('assistant', filler),
+      );
+      for (var i = 0; i < 8; i++) {
+        thread = await store.append(
+          thread,
+          model,
+          key.id,
+          Turn('user', 'Q$i $filler'),
+        );
+        thread = await store.append(
+          thread,
+          model,
+          key.id,
+          Turn('assistant', 'A$i $filler'),
+        );
+      }
+      final original = await store.turns(thread.id);
+      var updates = 0;
+      final replies = <String>[];
+      final client = MockClient((request) async {
+        if (request.url.path == '/v1/models') {
+          return http.Response('{"data":[{"id":"claude-test"}]}', 200);
+        }
+        expect(request.url.path, '/v1/messages');
+        final body = utf8.decode(request.bodyBytes);
+        final String response;
+        if (body.contains('Summarize the earlier conversation')) {
+          updates++;
+          response = summary;
+        } else {
+          replies.add(body);
+          response = 'Reply ${replies.length}';
+        }
+        return http.Response(
+          jsonEncode({
+            'content': [
+              {'type': 'text', 'text': response},
+            ],
+          }),
+          200,
+        );
+      });
+      await tester.runAsync(() async {
+        await tester.pumpWidget(KeyHost(ring, client, store));
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pumpAndSettle();
+
+      Future<void> openSavedChat() async {
+        final item = find.descendant(
+          of: find.byType(Drawer),
+          matching: find.widgetWithText(ListTile, title),
+        );
+        await openDrawerItem(tester, item);
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> sendFollowUp(String prompt, String reply) async {
+        await tester.enterText(find.byType(TextField), prompt);
+        await tester.tap(find.byTooltip('إرسال'));
+        for (
+          var frame = 0;
+          frame < 30 && find.text(reply).evaluate().isEmpty;
+          frame++
+        ) {
+          await tester.pump(const Duration(milliseconds: 16));
+          await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await openSavedChat();
+      await sendFollowUp('Continue the plan.', 'Reply 1');
+      expect(find.text('Reply 1'), findsOneWidget);
+      expect(updates, greaterThan(0));
+      expect((await store.conversationSummary(thread.id))?.text, summary);
+      expect(replies.single, contains(summary));
+      expect(replies.single, isNot(contains(title)));
+      final updatesAfterFirstReply = updates;
+
+      await tester.tap(find.byTooltip('الرئيسية'));
+      await tester.pumpAndSettle();
+      await openSavedChat();
+      await sendFollowUp('Proceed.', 'Reply 2');
+      expect(find.text('Reply 2'), findsOneWidget);
+      expect(updates, updatesAfterFirstReply);
+      expect(replies.last, contains(summary));
+      final saved = await store.turns(thread.id);
+      expect(saved.take(original.length), original);
+      expect(saved, hasLength(original.length + 4));
+    },
+  );
+
   testWidgets('replies render Markdown, open links and copy', (tester) async {
     const reply =
         '**آخر إصدار مستقر هو PHP 8.4**.\n\n'

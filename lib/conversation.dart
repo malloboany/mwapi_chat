@@ -20,6 +20,7 @@ import 'localization.dart';
 import 'account.dart';
 import 'brand.dart';
 import 'chat.dart';
+import 'context_compaction.dart';
 import 'chat_search.dart';
 import 'conversation_export.dart';
 import 'library_page.dart';
@@ -140,6 +141,7 @@ class _ConversationState extends State<Conversation>
   ChatProject? get activeProject =>
       projects.where((project) => project.id == projectId).firstOrNull;
   List<Turn> turns = [];
+  ContextCompaction contextCompaction = ContextCompaction();
   List<String> models = [];
   Thread? current;
   Attachment? attachment;
@@ -663,6 +665,7 @@ class _ConversationState extends State<Conversation>
     activeAssistant = null;
     projectId = project;
     turns = [];
+    contextCompaction = ContextCompaction();
     focusIndex = null;
     attachment = null;
     unsavedReply = null;
@@ -714,13 +717,18 @@ class _ConversationState extends State<Conversation>
     endVoiceMode();
     setState(() => loading = true);
     try {
-      final items = await (await widget.history).turns(thread.id);
+      final store = await widget.history;
+      final items = await store.turns(thread.id);
+      final summary = await store
+          .conversationSummary(thread.id)
+          .catchError((Object _) => null);
       if (!mounted) return;
       setState(() {
         resetConversation(home: false, project: thread.projectId);
         current = thread;
         activeAssistant = thread.assistant;
         turns = items;
+        contextCompaction = ContextCompaction(summary);
         final matched = turnId == null
             ? -1
             : items.indexWhere((turn) => turn.id == turnId);
@@ -1245,6 +1253,9 @@ class _ConversationState extends State<Conversation>
     try {
       final store = await widget.history;
       final fork = await store.branch(source, count);
+      final summary = await store
+          .conversationSummary(fork.id)
+          .catchError((Object _) => null);
       if (!mounted) return;
       setState(() {
         resetConversation(home: false, project: fork.projectId);
@@ -1252,6 +1263,7 @@ class _ConversationState extends State<Conversation>
         activeAssistant = fork.assistant;
         model = fork.model;
         turns = prefix;
+        contextCompaction = ContextCompaction(summary);
         threads = [fork, ...threads];
         if (edit) {
           draft.text = original.text;
@@ -1843,6 +1855,9 @@ class _ConversationState extends State<Conversation>
   }
 
   Future<Turn> routedReply(Completer<void> abort, bool streaming) async {
+    final compaction = contextCompaction;
+    final previousSummary = compaction.summary;
+    final thread = temporary ? null : current;
     McpToolSet? tools;
     var toolStarted = false;
     var emitted = false;
@@ -1883,6 +1898,7 @@ class _ConversationState extends State<Conversation>
             turns,
             webMode: webMode,
             context: replySettings,
+            compaction: compaction,
             streaming: streaming,
             abort: abort.future,
             onText: (text) {
@@ -1928,6 +1944,20 @@ class _ConversationState extends State<Conversation>
         codeRuns: result.codeRuns,
       );
     } finally {
+      final summary = compaction.summary;
+      if (thread != null &&
+          summary != null &&
+          summary != previousSummary &&
+          identical(contextCompaction, compaction)) {
+        try {
+          await (await widget.history).saveConversationSummary(
+            thread.id,
+            summary,
+          );
+        } catch (_) {
+          // The current session still has the summary if the cache write fails.
+        }
+      }
       if (tools != null) await tools.close();
     }
   }
