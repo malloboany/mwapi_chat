@@ -1,0 +1,5 @@
+// Generated from lib/l10n/app_zh.arb.
+"CFBundleDisplayName" = "MWAPI Chat";
+"NSMicrophoneUsageDescription" = "使用麦克风听写消息和进行语音对话。";
+"NSSpeechRecognitionUsageDescription" = "在对话中将语音转换为文字。";
+"NSPhotoLibraryAddUsageDescription" = "将回复中的绘图保存到照片图库。";

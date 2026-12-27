@@ -88,10 +88,10 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(context.tr('البحث في المحادثات')),
+        title: Text(context.l10n.chatSearch),
         actions: [
           IconButton(
-            tooltip: context.tr('فلاتر البحث'),
+            tooltip: context.l10n.searchFilters,
             isSelected: filter.active,
             onPressed: filters,
             icon: const Icon(Icons.filter_list_outlined),
@@ -114,7 +114,7 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.search),
-                      hintText: context.tr('ابحث في العناوين والرسائل…'),
+                      hintText: context.l10n.searchTitlesAndMessages,
                       counterText: '',
                     ),
                   ),
@@ -126,8 +126,8 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
                     child: Text(
                       context.tr(
                         failed
-                            ? 'تعذّر البحث في المحادثات.'
-                            : 'لا توجد محادثات مطابقة.',
+                            ? appSource.couldNotSearchChats
+                            : appSource.noMatchingChats,
                       ),
                     ),
                   ),
@@ -151,7 +151,7 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
                         trailing: widget.onFavorite == null
                             ? null
                             : IconButton(
-                                tooltip: context.tr('حفظ في المفضلة'),
+                                tooltip: context.l10n.saveToFavorites,
                                 icon: const Icon(Icons.bookmark_add_outlined),
                                 onPressed: () => widget.onFavorite!(hit),
                               ),
@@ -238,7 +238,7 @@ class _SearchFiltersState extends State<_SearchFilters> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.tr('فلاتر البحث')),
+    title: Text(context.l10n.searchFilters),
     scrollable: true,
     content: SizedBox(
       width: 420,
@@ -248,16 +248,13 @@ class _SearchFiltersState extends State<_SearchFilters> {
         children: [
           DropdownButtonFormField<int>(
             initialValue: project ?? 0,
-            decoration: InputDecoration(labelText: context.tr('المشروع')),
+            decoration: InputDecoration(labelText: context.l10n.projectHeading),
             isExpanded: true,
             items: [
-              DropdownMenuItem(
-                value: 0,
-                child: Text(context.tr('كل المشاريع')),
-              ),
+              DropdownMenuItem(value: 0, child: Text(context.l10n.allProjects)),
               DropdownMenuItem(
                 value: -1,
-                child: Text(context.tr('المحادثات العامة')),
+                child: Text(context.l10n.generalConversations),
               ),
               for (final option in widget.projects)
                 DropdownMenuItem(
@@ -271,11 +268,11 @@ class _SearchFiltersState extends State<_SearchFilters> {
           TextField(
             controller: model,
             maxLength: 120,
-            decoration: InputDecoration(labelText: context.tr('معرّف النموذج')),
+            decoration: InputDecoration(labelText: context.l10n.modelId),
           ),
           ListTile(
             leading: const Icon(Icons.date_range_outlined),
-            title: Text(context.tr('تاريخ آخر تحديث')),
+            title: Text(context.l10n.lastUpdated),
             subtitle: range == null
                 ? null
                 : Text(
@@ -290,7 +287,7 @@ class _SearchFiltersState extends State<_SearchFilters> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context, const ChatSearchFilter()),
-        child: Text(context.tr('مسح الفلاتر')),
+        child: Text(context.l10n.clearFilters),
       ),
       FilledButton(
         onPressed: () {
@@ -307,7 +304,7 @@ class _SearchFiltersState extends State<_SearchFilters> {
             ),
           );
         },
-        child: Text(context.tr('تطبيق')),
+        child: Text(context.l10n.apply),
       ),
     ],
   );

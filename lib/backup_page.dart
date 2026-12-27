@@ -54,7 +54,7 @@ class _BackupPageState extends State<BackupPage> {
     } catch (error) {
       message = error is ChatError
           ? error.message
-          : 'تعذّرت عملية النسخ أو المزامنة.';
+          : appSource.theBackupOrSyncOperationFailed;
     } finally {
       if (mounted) {
         setState(() {
@@ -74,7 +74,7 @@ class _BackupPageState extends State<BackupPage> {
       bytes: data,
       darwinOptions: const DarwinOptions(saveExtensions: ['mwbackup']),
     );
-    return location == null ? null : 'تم حفظ النسخة المشفّرة.';
+    return location == null ? null : appSource.encryptedBackupSaved;
   }
 
   Future<String?> restore() async {
@@ -88,20 +88,16 @@ class _BackupPageState extends State<BackupPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(dialog.tr('استعادة النسخة الاحتياطية؟')),
-        content: Text(
-          dialog.tr(
-            'ستحلّ النسخة محلّ المحادثات والمشاريع والذاكرة والقوالب والمفضلة والمقارنات المحفوظة على هذا الجهاز.',
-          ),
-        ),
+        title: Text(dialog.l10n.restoreBackup),
+        content: Text(dialog.l10n.theBackupWillReplaceThisDeviceS),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
-            child: Text(dialog.tr('إلغاء')),
+            child: Text(dialog.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: Text(dialog.tr('استعادة')),
+            child: Text(dialog.l10n.restore),
           ),
         ],
       ),
@@ -109,13 +105,13 @@ class _BackupPageState extends State<BackupPage> {
     if (confirmed != true) return null;
     await widget.store.restore(clear);
     await widget.onRestored();
-    return 'تمت استعادة النسخة الاحتياطية.';
+    return appSource.backupRestored;
   }
 
   Future<String?> sync() async {
     final endpoint = BackupSync.address(url.text);
     if (endpoint == null) {
-      throw const ChatError('أدخل رابط HTTPS لملف المزامنة على WebDAV.');
+      throw ChatError(appSource.enterTheHttpsUrlOfTheWebdav);
     }
     final result = await BackupSync(
       widget.store,
@@ -129,10 +125,10 @@ class _BackupPageState extends State<BackupPage> {
       await widget.onRestored();
     }
     return switch (result) {
-      SyncResult.unchanged => 'البيانات متطابقة على الجهاز والخادم.',
-      SyncResult.uploaded => 'تم رفع النسخة المشفّرة إلى الخادم.',
-      SyncResult.downloaded => 'تمت مزامنة نسخة الخادم مع هذا الجهاز.',
-      SyncResult.merged => 'تم دمج تغييرات الجهاز والخادم.',
+      SyncResult.unchanged => appSource.theDeviceAndServerCopiesMatch,
+      SyncResult.uploaded => appSource.encryptedBackupUploaded,
+      SyncResult.downloaded => appSource.serverCopySyncedToThisDevice,
+      SyncResult.merged => appSource.deviceAndServerChangesMerged,
       SyncResult.cancelled => null,
     };
   }
@@ -142,27 +138,27 @@ class _BackupPageState extends State<BackupPage> {
     return showDialog<SyncChoice>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(dialog.tr('تعارض في المزامنة')),
+        title: Text(dialog.l10n.syncConflict),
         content: Text(
           dialog.tr(
             remoteMissing
-                ? 'ملف الخادم غير موجود. هل تريد إنشاءه من بيانات هذا الجهاز؟'
-                : 'تختلف نسخة الجهاز عن نسخة الخادم. النسخة التي تختارها ستحلّ محلّ الأخرى بالكامل.',
+                ? appSource.theServerFileIsMissingCreateIt
+                : appSource.theDeviceAndServerCopiesDifferThe,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog),
-            child: Text(dialog.tr('إلغاء')),
+            child: Text(dialog.l10n.cancel),
           ),
           if (!remoteMissing)
             OutlinedButton(
               onPressed: () => Navigator.pop(dialog, SyncChoice.keepServer),
-              child: Text(dialog.tr('استخدم نسخة الخادم')),
+              child: Text(dialog.l10n.useServerCopy),
             ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, SyncChoice.keepDevice),
-            child: Text(dialog.tr('استخدم نسخة الجهاز')),
+            child: Text(dialog.l10n.useDeviceCopy),
           ),
         ],
       ),
@@ -173,7 +169,7 @@ class _BackupPageState extends State<BackupPage> {
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
     child: Scaffold(
-      appBar: AppBar(title: Text(context.tr('النسخ الاحتياطي والمزامنة'))),
+      appBar: AppBar(title: Text(context.l10n.backupAndSync)),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -182,9 +178,9 @@ class _BackupPageState extends State<BackupPage> {
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  context.tr(
-                    'تشمل النسخة المشفّرة المحادثات والمشاريع والذاكرة والقوالب والمفضلة والمقارنات المحفوظة. احتفظ بمفتاح الاسترداد في مكان آمن.',
-                  ),
+                  context
+                      .l10n
+                      .encryptedBackupsIncludeChatsProjectsMemoryTemplates,
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -195,12 +191,12 @@ class _BackupPageState extends State<BackupPage> {
                   enableSuggestions: false,
                   textDirection: TextDirection.ltr,
                   decoration: InputDecoration(
-                    labelText: context.tr('مفتاح الاسترداد'),
+                    labelText: context.l10n.recoveryKey,
                     suffixIcon: IconButton(
                       tooltip: context.tr(
                         showKey
-                            ? 'إخفاء مفتاح الاسترداد'
-                            : 'إظهار مفتاح الاسترداد',
+                            ? appSource.hideRecoveryKey
+                            : appSource.showRecoveryKey,
                       ),
                       icon: Icon(
                         showKey
@@ -220,7 +216,7 @@ class _BackupPageState extends State<BackupPage> {
                         onPressed: busy || value.text.isNotEmpty
                             ? null
                             : () => recoveryKey.text = BackupCipher.newKey(),
-                        child: Text(context.tr('توليد مفتاح')),
+                        child: Text(context.l10n.generateKey),
                       ),
                     ),
                     ValueListenableBuilder(
@@ -234,11 +230,11 @@ class _BackupPageState extends State<BackupPage> {
                                 );
                                 if (mounted) {
                                   setState(
-                                    () => status = 'تم نسخ مفتاح الاسترداد.',
+                                    () => status = appSource.recoveryKeyCopied,
                                   );
                                 }
                               },
-                        child: Text(context.tr('نسخ مفتاح الاسترداد')),
+                        child: Text(context.l10n.copyRecoveryKey),
                       ),
                     ),
                   ],
@@ -250,26 +246,22 @@ class _BackupPageState extends State<BackupPage> {
                     FilledButton.icon(
                       onPressed: busy ? null : () => work(export),
                       icon: const Icon(Icons.download_outlined),
-                      label: Text(context.tr('تصدير نسخة مشفّرة')),
+                      label: Text(context.l10n.exportEncryptedBackup),
                     ),
                     OutlinedButton.icon(
                       onPressed: busy ? null : () => work(restore),
                       icon: const Icon(Icons.restore),
-                      label: Text(context.tr('استعادة من ملف')),
+                      label: Text(context.l10n.restoreFromFile),
                     ),
                   ],
                 ),
                 const Divider(height: 32),
                 Text(
-                  context.tr('المزامنة عبر WebDAV'),
+                  context.l10n.webdavSync,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  context.tr(
-                    'استخدم رابط الملف نفسه ومفتاح الاسترداد نفسه على كل جهاز.',
-                  ),
-                ),
+                Text(context.l10n.useTheSameFileUrlAndRecovery),
                 const SizedBox(height: 12),
                 TextField(
                   controller: url,
@@ -278,7 +270,7 @@ class _BackupPageState extends State<BackupPage> {
                   keyboardType: TextInputType.url,
                   autocorrect: false,
                   decoration: InputDecoration(
-                    labelText: context.tr('رابط ملف WebDAV'),
+                    labelText: context.l10n.webdavFileUrl,
                     hintText: 'https://example.com/dav/mwapi.mwbackup',
                   ),
                 ),
@@ -288,7 +280,7 @@ class _BackupPageState extends State<BackupPage> {
                   enabled: !busy,
                   autocorrect: false,
                   decoration: InputDecoration(
-                    labelText: context.tr('اسم مستخدم WebDAV'),
+                    labelText: context.l10n.webdavUsername,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -297,7 +289,7 @@ class _BackupPageState extends State<BackupPage> {
                   enabled: !busy,
                   obscureText: true,
                   decoration: InputDecoration(
-                    labelText: context.tr('كلمة مرور WebDAV'),
+                    labelText: context.l10n.webdavPassword,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -306,7 +298,7 @@ class _BackupPageState extends State<BackupPage> {
                   child: FilledButton.tonalIcon(
                     onPressed: busy ? null : () => work(sync),
                     icon: const Icon(Icons.sync),
-                    label: Text(context.tr('مزامنة الآن')),
+                    label: Text(context.l10n.syncNow),
                   ),
                 ),
                 if (busy) const LinearProgressIndicator(),

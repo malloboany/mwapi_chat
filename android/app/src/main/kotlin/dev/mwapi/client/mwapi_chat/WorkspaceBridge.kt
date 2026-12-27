@@ -107,7 +107,7 @@ class TaskReminder : BroadcastReceiver() {
         if (!manager.areNotificationsEnabled()) return
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(NotificationChannel(channelId,
-                "Scheduled tasks", NotificationManager.IMPORTANCE_DEFAULT))
+                context.getString(R.string.mwapi_scheduled_tasks_channel), NotificationManager.IMPORTANCE_DEFAULT))
         }
         @Suppress("DEPRECATION")
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channelId)
@@ -116,7 +116,7 @@ class TaskReminder : BroadcastReceiver() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = builder
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle(intent.getStringExtra("title") ?: "MWAPI Chat")
+            .setContentTitle(intent.getStringExtra("title") ?: context.getString(R.string.mwapi_app_name))
             .setContentText(intent.getStringExtra("body") ?: "")
             .setContentIntent(open)
             .setAutoCancel(true)

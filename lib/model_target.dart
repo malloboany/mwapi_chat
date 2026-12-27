@@ -58,7 +58,7 @@ class _ModelTargetDialogState extends State<_ModelTargetDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.tr('اختيار النموذج')),
+    title: Text(context.l10n.selectModel),
     scrollable: true,
     content: SizedBox(
       width: 420,
@@ -70,7 +70,7 @@ class _ModelTargetDialogState extends State<_ModelTargetDialog> {
               initialValue: key.id,
               isExpanded: true,
               decoration: InputDecoration(
-                labelText: context.tr('المفتاح والبوابة'),
+                labelText: context.l10n.keyAndGateway,
               ),
               items: [
                 for (final option in widget.keys.keys)
@@ -102,7 +102,7 @@ class _ModelTargetDialogState extends State<_ModelTargetDialog> {
               if (ids == null || ids.isEmpty) return const SizedBox.shrink();
               return DropdownButton<String>(
                 isExpanded: true,
-                hint: Text(context.tr('النماذج المتاحة')),
+                hint: Text(context.l10n.availableModels),
                 items: [
                   for (final id in ids)
                     DropdownMenuItem(
@@ -120,7 +120,7 @@ class _ModelTargetDialogState extends State<_ModelTargetDialog> {
             controller: model,
             maxLength: 200,
             textDirection: TextDirection.ltr,
-            decoration: InputDecoration(labelText: context.tr('معرّف النموذج')),
+            decoration: InputDecoration(labelText: context.l10n.modelId),
             onSubmitted: (_) => submit(),
           ),
         ],
@@ -129,7 +129,7 @@ class _ModelTargetDialogState extends State<_ModelTargetDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('إلغاء')),
+        child: Text(context.l10n.cancel),
       ),
       ValueListenableBuilder(
         valueListenable: model,
@@ -138,7 +138,7 @@ class _ModelTargetDialogState extends State<_ModelTargetDialog> {
               value.text.trim().isEmpty || isImageModel(value.text.trim())
               ? null
               : submit,
-          child: Text(context.tr('اختيار')),
+          child: Text(context.l10n.select),
         ),
       ),
     ],

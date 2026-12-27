@@ -73,7 +73,11 @@ abstract final class Brand {
     final rounded = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(14),
     );
-    final base = ThemeData(colorScheme: scheme);
+    final base = ThemeData(
+      colorScheme: scheme,
+      fontFamily: 'Tajawal',
+      fontFamilyFallback: const ['Tajawal Arabic'],
+    );
     return base.copyWith(
       scaffoldBackgroundColor: scheme.surface,
       appBarTheme: AppBarTheme(
@@ -168,7 +172,7 @@ class Credit extends StatelessWidget {
     } catch (_) {}
     if (!opened && context.mounted) {
       messenger?.showSnackBar(
-        SnackBar(content: Text(context.tr('تعذّر فتح الرابط.'))),
+        SnackBar(content: Text(context.l10n.couldNotOpenTheLink)),
       );
     }
   }
@@ -177,41 +181,31 @@ class Credit extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final style = Theme.of(context).textTheme.bodySmall;
+    final credit = context.l10n.creditBy('m.alloboany');
     return Semantics(
       link: true,
-      label: 'By m.alloboany، LinkedIn',
+      label: '$credit · LinkedIn',
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: () => _open(context),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'By ',
-                  style: style?.copyWith(color: colors.onSurfaceVariant),
-                ),
-                Text(
-                  'm.alloboany',
-                  style: style?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w600,
-                    decoration: TextDecoration.underline,
-                    decorationColor: colors.primary.withValues(alpha: .4),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.open_in_new_rounded,
-                  size: 13,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                credit,
+                style: style?.copyWith(
                   color: colors.primary,
+                  fontWeight: FontWeight.w600,
+                  decoration: TextDecoration.underline,
+                  decorationColor: colors.primary.withValues(alpha: .4),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 4),
+              Icon(Icons.open_in_new_rounded, size: 13, color: colors.primary),
+            ],
           ),
         ),
       ),
@@ -246,7 +240,7 @@ class _AppFooterState extends State<AppFooter> {
       FutureBuilder<String?>(
         future: version,
         builder: (context, snapshot) => Text(
-          '${context.tr('رقم النسخة')} ${snapshot.data ?? '—'}',
+          '${context.l10n.appVersion} ${snapshot.data ?? '—'}',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ),

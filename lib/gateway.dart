@@ -1,13 +1,17 @@
 import 'chat.dart';
+import 'localization.dart';
 
 /// Wire format used for chat and the accompanying authentication header.
 enum GatewayProtocol {
-  sub2api('Sub2API · تلقائي'),
-  openai('OpenAI Chat Completions'),
-  anthropic('Anthropic Messages');
+  sub2api,
+  openai,
+  anthropic;
 
-  const GatewayProtocol(this.label);
-  final String label;
+  String get label => switch (this) {
+    sub2api => appSource.sub2apiAuto,
+    openai => 'OpenAI Chat Completions',
+    anthropic => 'Anthropic Messages',
+  };
 }
 
 /// Each saved key belongs to exactly one gateway. The base includes the API

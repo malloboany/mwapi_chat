@@ -48,7 +48,9 @@ Future<Uint8List> svgToPng(String svg, {int side = 1536}) async {
     picture.dispose();
     try {
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null) throw const ChatError('تعذّر تحويل الرسمة إلى صورة.');
+      if (data == null) {
+        throw ChatError(appSource.couldNotConvertTheDrawingToAn);
+      }
       return data.buffer.asUint8List();
     } finally {
       image.dispose();
@@ -96,13 +98,13 @@ class _ImageActionsState extends State<ImageActions> {
       _say(
         messenger,
         e.type == GalExceptionType.permissionDenied
-            ? 'اسمح للتطبيق بإضافة الصور من إعدادات الجهاز.'
-            : 'تعذّر حفظ الصورة في المعرض.',
+            ? appSource.allowTheAppToAddPhotosIn
+            : appSource.couldNotSaveTheImageToThe,
       );
     } on ChatError catch (e) {
       _say(messenger, e.message);
     } catch (_) {
-      _say(messenger, 'تعذّر تجهيز الصورة.');
+      _say(messenger, appSource.couldNotPrepareTheImage);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -110,14 +112,14 @@ class _ImageActionsState extends State<ImageActions> {
 
   Future<void> save() => _withBytes((bytes, messenger) async {
     if (!await Gal.hasPermission() && !await Gal.requestPermission()) {
-      _say(messenger, 'اسمح للتطبيق بإضافة الصور من إعدادات الجهاز.');
+      _say(messenger, appSource.allowTheAppToAddPhotosIn);
       return;
     }
     await Gal.putImageBytes(
       bytes,
       name: 'mwapi-${DateTime.now().millisecondsSinceEpoch}',
     );
-    _say(messenger, 'حُفظت الصورة في معرض الصور.');
+    _say(messenger, appSource.imageSavedToGallery);
   });
 
   Future<void> share(BuildContext button) {
@@ -145,13 +147,13 @@ class _ImageActionsState extends State<ImageActions> {
       TextButton.icon(
         onPressed: busy ? null : save,
         icon: const Icon(Icons.save_alt_rounded, size: 20),
-        label: Text(context.tr('حفظ في المعرض')),
+        label: Text(context.l10n.saveToGallery),
       ),
       Builder(
         builder: (button) => TextButton.icon(
           onPressed: busy ? null : () => share(button),
           icon: const Icon(Icons.share_rounded, size: 20),
-          label: Text(context.tr('مشاركة')),
+          label: Text(context.l10n.share),
         ),
       ),
       ...widget.extra,
@@ -193,12 +195,12 @@ class _SvgDrawingState extends State<SvgDrawing> {
           child: SvgPicture.string(
             widget.svg,
             fit: BoxFit.contain,
-            semanticsLabel: context.tr('رسمة من الرد'),
+            semanticsLabel: context.l10n.drawingFromReply,
             placeholderBuilder: (_) =>
                 const Center(child: CircularProgressIndicator()),
             errorBuilder: (_, _, _) => Center(
               child: Text(
-                context.tr('تعذّر عرض الرسمة. افتح الكود.'),
+                context.l10n.couldNotDisplayTheDrawingOpenIts,
                 style: TextStyle(color: colors.error),
               ),
             ),
@@ -211,7 +213,9 @@ class _SvgDrawingState extends State<SvgDrawing> {
             TextButton.icon(
               onPressed: () => setState(() => showCode = !showCode),
               icon: const Icon(Icons.code_rounded, size: 20),
-              label: Text(context.tr(showCode ? 'إخفاء الكود' : 'عرض الكود')),
+              label: Text(
+                context.tr(showCode ? appSource.hideCode : appSource.showCode),
+              ),
             ),
           ],
         ),

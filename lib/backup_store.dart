@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'chat.dart';
 import 'backup_merge.dart';
+import 'localization.dart';
 
 const maxBackupBytes = 32 * 1024 * 1024;
 
@@ -175,9 +176,7 @@ class BackupStore {
     }
     await db.transaction((tx) async {
       if (sync != null && (await _snapshot(tx)).digest != sync.expectedLocal) {
-        throw const ChatError(
-          'تغيّرت البيانات المحلية أثناء المزامنة. أعد المحاولة.',
-        );
+        throw ChatError(appSource.localDataChangedDuringSyncTryAgain);
       }
       for (final table in _tables.keys.toList().reversed) {
         await tx.delete(
@@ -263,8 +262,8 @@ class BackupStore {
     };
   }
 
-  static const _tooLarge = ChatError('النسخة الاحتياطية تتجاوز 32 ميغابايت.');
-  static const _invalid = ChatError('تنسيق النسخة الاحتياطية غير صالح.');
+  static final _tooLarge = ChatError(appSource.theBackupExceeds32Mb);
+  static final _invalid = ChatError(appSource.invalidBackupFormat);
 
   String _syncKey(Uri endpoint) => 'backup_sync|${endpoint.toString()}';
 

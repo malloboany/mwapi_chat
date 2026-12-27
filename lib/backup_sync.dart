@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import 'backup_store.dart';
 import 'chat.dart';
+import 'localization.dart';
 
 class BackupCipher {
   static const _channel = MethodChannel('mwapi/backup');
@@ -29,20 +30,20 @@ class BackupCipher {
       }
       return base64Url.decode(base64Url.normalize(clean));
     } on FormatException {
-      throw const ChatError('أدخل مفتاح استرداد صالحاً.');
+      throw ChatError(appSource.enterAValidRecoveryKey);
     }
   }
 
   static Future<Uint8List> encrypt(Uint8List clear, String key) async {
     if (clear.length > maxBackupBytes) {
-      throw const ChatError('النسخة الاحتياطية تتجاوز 32 ميغابايت.');
+      throw ChatError(appSource.theBackupExceeds32Mb);
     }
     final sealed = await _channel.invokeMethod<Uint8List>('encrypt', {
       'key': _key(key),
       'data': clear,
       'aad': _magic,
     });
-    if (sealed == null) throw const ChatError('تعذّر تشفير النسخة الاحتياطية.');
+    if (sealed == null) throw ChatError(appSource.couldNotEncryptTheBackup);
     return Uint8List(_magic.length + sealed.length)
       ..setRange(0, _magic.length, _magic)
       ..setRange(_magic.length, _magic.length + sealed.length, sealed);
@@ -55,7 +56,7 @@ class BackupCipher {
           _magic.length,
           (i) => i,
         ).any((i) => data[i] != _magic[i])) {
-      throw const ChatError('تنسيق النسخة الاحتياطية غير صالح.');
+      throw ChatError(appSource.invalidBackupFormat);
     }
     final recoveryKey = _key(key);
     try {
@@ -68,7 +69,7 @@ class BackupCipher {
     } on PlatformException {
       // Authentication failed or the backup was altered.
     }
-    throw const ChatError('تعذّر فتح النسخة. تحقّق من مفتاح الاسترداد والملف.');
+    throw ChatError(appSource.couldNotOpenTheBackupCheckThe);
   }
 }
 
@@ -193,7 +194,7 @@ class BackupSync {
       final tag = response.headers['etag'];
       if (tag == null || !RegExp(r'^"[^"]*"$').hasMatch(tag)) {
         await response.stream.listen(null).cancel();
-        throw const ChatError('يجب أن يدعم خادم المزامنة ETag قوياً.');
+        throw ChatError(appSource.theSyncServerMustProvideAStrong);
       }
       final bytes = await readBackupBytes(response.stream);
       return (clear: await BackupCipher.decrypt(bytes, recoveryKey), tag: tag);
@@ -220,9 +221,7 @@ class BackupSync {
       final response = await client.send(request);
       await response.stream.listen(null).cancel();
       if (response.statusCode == 409 || response.statusCode == 412) {
-        throw const ChatError(
-          'تغيّرت نسخة الخادم أثناء المزامنة. أعد المحاولة.',
-        );
+        throw ChatError(appSource.theServerCopyChangedDuringSyncTry);
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw _httpError;
@@ -233,16 +232,14 @@ class BackupSync {
     }
   }
 
-  static const _httpError = ChatError(
-    'تعذّر الوصول إلى ملف المزامنة. تحقّق من العنوان والصلاحيات.',
-  );
+  static final _httpError = ChatError(appSource.couldNotAccessTheSyncFileCheck);
 }
 
 Future<Uint8List> readBackupBytes(Stream<List<int>> stream) async {
   final bytes = BytesBuilder(copy: false);
   await for (final chunk in stream) {
     if (bytes.length + chunk.length > BackupCipher.maxFileBytes) {
-      throw const ChatError('النسخة الاحتياطية تتجاوز 32 ميغابايت.');
+      throw ChatError(appSource.theBackupExceeds32Mb);
     }
     bytes.add(chunk);
   }

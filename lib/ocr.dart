@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'chat.dart';
 import 'pdf_text.dart';
+import 'localization.dart';
 
 const ocrPageLimit = 6;
 
@@ -53,7 +54,7 @@ Future<Attachment> recognizeAttachment(
     } else {
       final raster = await render(file);
       if (raster == null) {
-        throw const ChatError('تعذّر تحويل صفحات PDF إلى صور لقراءة النص.');
+        throw ChatError(appSource.couldNotRenderPdfPagesForOcr);
       }
       for (var index = 0; index < raster.pages.length; index++) {
         final image = Attachment(
@@ -71,10 +72,10 @@ Future<Attachment> recognizeAttachment(
       }
     }
   } else {
-    throw const ChatError('اختر صورة أو ملف PDF لاستخراج النص.');
+    throw ChatError(appSource.chooseAnImageOrPdfToExtract);
   }
   final text = output.toString().trim();
-  if (text.isEmpty) throw const ChatError('لم يتم العثور على نص قابل للقراءة.');
+  if (text.isEmpty) throw ChatError(appSource.noReadableTextWasFound);
   return Attachment(
     Uint8List.fromList(utf8.encode(text)),
     'text/plain',

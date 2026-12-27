@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import 'chat.dart';
+import 'localization.dart';
 
 Future<Uint8List> generatePlatformPdf(
   List<({String text, bool heading})> blocks,
@@ -15,5 +16,5 @@ Future<Uint8List> generatePlatformPdf(
   } catch (_) {
     // The platform might not expose the document-generation bridge.
   }
-  throw const ChatError('تعذّر إنشاء ملف PDF على هذا الجهاز.');
+  throw ChatError(appSource.couldNotGenerateAPdfOnThis);
 }

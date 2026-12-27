@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'app_language.dart';
 import 'brand.dart';
 import 'localization.dart';
 import 'preferences.dart';
@@ -16,9 +17,48 @@ Future<void> savePreferences(BuildContext context, AppPreferences next) async {
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('تعذّر حفظ الإعدادات.'))),
+        SnackBar(content: Text(context.l10n.couldNotSaveSettings)),
       );
     }
+  }
+}
+
+/// The same language control is available during setup and in settings.
+class AppLanguagePicker extends StatelessWidget {
+  const AppLanguagePicker({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = PreferencesScope.maybeOf(context);
+    if (scope == null) return const SizedBox.shrink();
+    return ListTile(
+      leading: const Icon(Icons.translate_outlined),
+      title: Text(context.l10n.appLanguage),
+      subtitle: DropdownButton<String>(
+        value: scope.preferences.language,
+        isExpanded: true,
+        onChanged: (language) {
+          if (language != null) {
+            savePreferences(
+              context,
+              scope.preferences.copyWith(language: language),
+            );
+          }
+        },
+        items: [
+          for (final language in AppLanguage.values)
+            DropdownMenuItem(
+              value: language.tag,
+              child: Text(
+                lookupAppLocalizations(language.locale).languageName,
+                textDirection: language == AppLanguage.arabic
+                    ? TextDirection.rtl
+                    : TextDirection.ltr,
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 
@@ -103,8 +143,10 @@ class _NotificationPermissionTileState
     final enabled = status?['notifications'] == true;
     return ListTile(
       leading: const Icon(Icons.notifications_outlined),
-      title: Text(context.tr('إذن الإشعارات')),
-      subtitle: Text(context.tr(enabled ? 'مفعّل' : 'غير مفعّل')),
+      title: Text(context.l10n.notificationPermission),
+      subtitle: Text(
+        context.tr(enabled ? appSource.enabled : appSource.disabled),
+      ),
       trailing: Icon(
         enabled ? Icons.check_circle_outline : Icons.chevron_right,
       ),
@@ -121,38 +163,17 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final preferences = context.preferences;
     final usageSupported = widget.supportsUsage();
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('الإعدادات'))),
+      appBar: AppBar(title: Text(context.l10n.settings)),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            ListTile(
-              leading: const Icon(Icons.translate_outlined),
-              title: Text(context.tr('لغة التطبيق')),
-              trailing: DropdownButton<String>(
-                value: preferences.language,
-                onChanged: PreferencesScope.maybeOf(context) == null
-                    ? null
-                    : (language) {
-                        if (language != null) {
-                          savePreferences(
-                            context,
-                            preferences.copyWith(language: language),
-                          );
-                        }
-                      },
-                items: const [
-                  DropdownMenuItem(value: 'ar', child: Text('العربية')),
-                  DropdownMenuItem(value: 'en', child: Text('English')),
-                ],
-              ),
-            ),
+            const AppLanguagePicker(),
             ListTile(
               leading: const Icon(Icons.record_voice_over_outlined),
-              title: Text(context.tr('الصوت والنطق')),
+              title: Text(context.l10n.voiceAndSpeech),
               trailing: const Icon(Icons.keyboard_arrow_down_rounded),
               onTap: () => showVoiceSettings(context),
             ),
@@ -160,51 +181,47 @@ class _SettingsPageState extends State<SettingsPage> {
             const Divider(),
             ListTile(
               leading: const Icon(Icons.account_balance_wallet_outlined),
-              title: Text(context.tr('الرصيد والاستخدام')),
+              title: Text(context.l10n.balanceAndUsage),
               subtitle: usageSupported
                   ? null
-                  : Text(
-                      context.tr(
-                        'هذه البوابة لا توفر بيانات الرصيد والاستخدام.',
-                      ),
-                    ),
+                  : Text(context.l10n.thisGatewayDoesNotProvideBalanceAnd),
               enabled: usageSupported,
               onTap: usageSupported ? () => open(widget.openUsage) : null,
             ),
             ListTile(
               leading: const Icon(Icons.psychology_outlined),
-              title: Text(context.tr('الذاكرة')),
+              title: Text(context.l10n.memory),
               onTap: () => open(widget.openMemory),
             ),
             ListTile(
               leading: const Icon(Icons.smart_toy_outlined),
-              title: Text(context.tr('المساعدون والتوجيه وMCP')),
+              title: Text(context.l10n.assistantsRoutingAndMcp),
               onTap: () => open(widget.openAssistantSettings),
             ),
             ListTile(
               leading: const Icon(Icons.bookmarks_outlined),
-              title: Text(context.tr('مكتبة البرومبتات')),
+              title: Text(context.l10n.promptLibrary),
               onTap: () => open(widget.openPrompts),
             ),
             ListTile(
               leading: const Icon(Icons.key_outlined),
-              title: Text(context.tr('المفاتيح')),
+              title: Text(context.l10n.keys),
               onTap: () => open(widget.openKeys),
             ),
             ListTile(
               leading: const Icon(Icons.dns_outlined),
-              title: Text(context.tr('إعدادات البوابات')),
+              title: Text(context.l10n.gatewaySettings),
               onTap: () => open(widget.openGateways),
             ),
             if (widget.openBackup case final backup?)
               ListTile(
                 leading: const Icon(Icons.backup_outlined),
-                title: Text(context.tr('النسخ الاحتياطي والمزامنة')),
+                title: Text(context.l10n.backupAndSync),
                 onTap: () => open(backup),
               ),
             const Divider(),
             Text(
-              context.tr('المحادثات والخصوصية'),
+              context.l10n.chatsAndPrivacy,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             ListTile(
@@ -212,9 +229,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 Icons.delete_sweep_outlined,
                 color: Theme.of(context).colorScheme.error,
               ),
-              title: Text(context.tr('حذف جميع المحادثات')),
+              title: Text(context.l10n.deleteAllConversations),
               subtitle: Text(
-                context.tr('حذف السجل العام وسجل جميع المشاريع من الجهاز.'),
+                context.l10n.clearTheGeneralAndProjectConversationHistory,
               ),
               onTap: () async {
                 if (await widget.deleteAll() && context.mounted) {
@@ -259,13 +276,7 @@ Future<void> showVoiceSettings(
   }
   if (!opened && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          context.tr(
-            'تعذّر فتح الصفحة. ابحث في إعدادات الجهاز عن «تحويل النص إلى كلام»، أو عن Speech Recognition & Synthesis في Google Play.',
-          ),
-        ),
-      ),
+      SnackBar(content: Text(context.l10n.couldNotOpenThePageSearchDevice)),
     );
   }
 }
@@ -279,10 +290,10 @@ class _VoiceSettingsDialog extends StatelessWidget {
     final preferences = context.preferences;
     final android = defaultTargetPlatform == TargetPlatform.android;
     final title = failedLanguage == null
-        ? 'الصوت والنطق'
+        ? appSource.voiceAndSpeech
         : failedLanguage!.startsWith('ar')
-        ? 'إعداد الصوت العربي'
-        : 'إعداد قراءة النصوص';
+        ? appSource.arabicVoiceSetup
+        : appSource.textToSpeechSetup;
     return AlertDialog(
       scrollable: true,
       title: Text(context.tr(title)),
@@ -296,11 +307,19 @@ class _VoiceSettingsDialog extends StatelessWidget {
             initialValue: preferences.dictationLanguage,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: context.tr('لغة الإملاء الصوتي'),
+              labelText: context.l10n.dictationLanguage,
             ),
-            items: const [
-              DropdownMenuItem(value: 'ar-SY', child: Text('العربية')),
-              DropdownMenuItem(value: 'en-US', child: Text('English')),
+            items: [
+              DropdownMenuItem(
+                value: 'ar-SY',
+                child: Text(appSource.languageName),
+              ),
+              DropdownMenuItem(
+                value: 'en-US',
+                child: Text(
+                  lookupAppLocalizations(const Locale('en')).languageName,
+                ),
+              ),
             ],
             onChanged: (language) {
               if (language != null) {
@@ -316,15 +335,23 @@ class _VoiceSettingsDialog extends StatelessWidget {
             initialValue: preferences.readingLanguage,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: context.tr('لغة قراءة الردود'),
+              labelText: context.l10n.readAloudLanguage,
             ),
             items: [
               DropdownMenuItem(
                 value: 'auto',
-                child: Text(context.tr('تلقائي حسب لغة الرد')),
+                child: Text(context.l10n.automaticReplyLanguage),
               ),
-              const DropdownMenuItem(value: 'ar', child: Text('العربية')),
-              const DropdownMenuItem(value: 'en-US', child: Text('English')),
+              DropdownMenuItem(
+                value: 'ar',
+                child: Text(appSource.languageName),
+              ),
+              DropdownMenuItem(
+                value: 'en-US',
+                child: Text(
+                  lookupAppLocalizations(const Locale('en')).languageName,
+                ),
+              ),
             ],
             onChanged: (language) {
               if (language != null) {
@@ -336,54 +363,34 @@ class _VoiceSettingsDialog extends StatelessWidget {
             },
           ),
           if (android) ...[
-            Text(
-              context.tr(
-                'افتح إعدادات تحويل النص إلى كلام واختر محركاً يدعم اللغة، مثل محرك Google.',
-              ),
-            ),
-            Text(
-              context.tr(
-                'من إعدادات المحرك اختر «تثبيت بيانات الصوت» ونزّل اللغة المطلوبة.',
-              ),
-            ),
-            Text(
-              context.tr(
-                'على أجهزة Samsung: الإعدادات ← الإدارة العامة ← تحويل النص إلى كلام.',
-              ),
-            ),
+            Text(context.l10n.openTextToSpeechSettingsAndChoose),
+            Text(context.l10n.inTheEngineSettingsChooseInstallVoice),
+            Text(context.l10n.onSamsungDevicesSettingsGeneralManagementText),
             FilledButton.icon(
               onPressed: () => Navigator.pop(context, 'settings'),
               icon: const Icon(Icons.settings_outlined),
-              label: Text(context.tr('فتح إعدادات النطق')),
+              label: Text(context.l10n.openSpeechSettings),
             ),
             OutlinedButton.icon(
               onPressed: () => Navigator.pop(context, 'install'),
               icon: const Icon(Icons.download_outlined),
-              label: Text(context.tr('تثبيت بيانات الصوت')),
+              label: Text(context.l10n.installVoiceData),
             ),
             TextButton.icon(
               onPressed: () => Navigator.pop(context, 'google'),
               icon: const Icon(Icons.shop_outlined),
-              label: Text(context.tr('تثبيت أو تحديث محرك Google')),
+              label: Text(context.l10n.installOrUpdateGoogleSpeechEngine),
             ),
           ] else
-            Text(
-              context.tr(
-                'على أجهزة Apple، أدر أصوات النظام من إعدادات تسهيلات الاستخدام والصوت.',
-              ),
-            ),
+            Text(context.l10n.onAppleDevicesManageSystemVoicesIn),
           if (failedLanguage != null)
-            Text(
-              context.tr(
-                'بعد تثبيت الصوت، ارجع إلى المحادثة واضغط زر قراءة الرد مجدداً.',
-              ),
-            ),
+            Text(context.l10n.afterInstallingTheVoiceReturnToThe),
         ],
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(context.tr('إغلاق')),
+          child: Text(context.l10n.close),
         ),
       ],
     );

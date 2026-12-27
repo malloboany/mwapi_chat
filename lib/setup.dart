@@ -7,6 +7,7 @@ import 'brand.dart';
 import 'chat.dart';
 import 'gateway.dart';
 import 'mwapi.dart';
+import 'settings.dart' show AppLanguagePicker;
 
 /// Asks for a key and a name for it. Used on first launch, where the app
 /// needs one key to continue, and to add more keys later.
@@ -15,13 +16,13 @@ class KeyForm extends StatefulWidget {
     this.save, {
     super.key,
     this.adding = false,
-    this.suggestedName = 'مفتاح 1',
+    this.suggestedName,
   });
 
   /// Saves the name and key. A [ChatError] is shown under the key field.
   final Future<void> Function(String name, String key, Gateway gateway) save;
   final bool adding;
-  final String suggestedName;
+  final String? suggestedName;
   @override
   State<KeyForm> createState() => _KeyFormState();
 }
@@ -35,11 +36,25 @@ class _KeyFormState extends State<KeyForm> {
       : null;
   GatewayProtocol protocol = GatewayProtocol.sub2api;
   String? addressError;
-  late final name = TextEditingController(
-    text: context.tr(widget.suggestedName),
-  );
+  final name = TextEditingController();
+  String? defaultName;
   bool busy = false;
   String? error;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final suggestion = widget.suggestedName;
+    final localized = suggestion == null
+        ? context.l10n.firstKey
+        : context.tr(suggestion);
+    if (localized != defaultName &&
+        (defaultName == null || name.text == defaultName)) {
+      name.text = localized;
+    }
+    defaultName = localized;
+  }
+
   @override
   void dispose() {
     controller.dispose();
@@ -52,23 +67,18 @@ class _KeyFormState extends State<KeyForm> {
     if (busy) return;
     final chosen = selected ?? Gateway.custom('', address.text, protocol);
     if (chosen == null) {
-      setState(
-        () => addressError =
-            'أدخل عنوان HTTPS أساسياً صالحاً، دون مسار طلب كامل.',
-      );
+      setState(() => addressError = appSource.enterAValidHttpsBaseUrlWithout);
       return;
     }
     final value = controller.text.trim();
     if (value.isEmpty || RegExp(r'\s').hasMatch(value)) {
-      setState(() => error = 'ألصق مفتاح API صالحاً.');
+      setState(() => error = appSource.pasteAValidApiKey);
       return;
     }
     // Keys are printable ASCII. A letter typed by mistake, such as an
     // Arabic one from the keyboard, would only fail later.
     if (!isValidKey(value)) {
-      setState(
-        () => error = 'في المفتاح أحرف لا تكون في مفاتيح API. ألصقه من جديد.',
-      );
+      setState(() => error = appSource.theKeyContainsInvalidApiKeyCharacters);
       return;
     }
     setState(() {
@@ -82,7 +92,7 @@ class _KeyFormState extends State<KeyForm> {
       if (mounted) setState(() => error = e.message);
     } catch (_) {
       if (mounted) {
-        setState(() => error = 'تعذّر حفظ المفتاح في مخزن الجهاز الآمن.');
+        setState(() => error = appSource.couldNotSaveTheKeyInSecure);
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -104,26 +114,25 @@ class _KeyFormState extends State<KeyForm> {
                 const BrandLogo(size: 64),
                 const SizedBox(height: 24),
                 Text(
-                  context.tr(widget.adding ? 'إضافة مفتاح' : 'محادثات MWAPI'),
+                  widget.adding ? context.l10n.addKey : context.l10n.appTitle,
                   style: Theme.of(context).textTheme.headlineMedium
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  context.tr(
-                    'اختر الخدمة وألصق مفتاحها. يُحفظ المفتاح في مخزن الجهاز الآمن ويُستخدم فقط مع هذه البوابة.',
-                  ),
+                  context.l10n.chooseTheServiceAndPasteItsKey,
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     height: 1.5,
                   ),
                 ),
                 const SizedBox(height: 24),
+                if (!widget.adding) const AppLanguagePicker(),
                 DropdownButtonFormField<int>(
                   initialValue: providerIndex,
                   isExpanded: true,
                   decoration: InputDecoration(
-                    labelText: context.tr('بوابة API'),
+                    labelText: context.l10n.apiGateway,
                   ),
                   items: [
                     for (var index = 0; index < Gateway.presets.length; index++)
@@ -132,14 +141,14 @@ class _KeyFormState extends State<KeyForm> {
                         child: Text(
                           context.tr(
                             index == 0
-                                ? 'MWAPI (افتراضي)'
+                                ? appSource.mwapiDefault
                                 : Gateway.presets[index].name,
                           ),
                         ),
                       ),
                     DropdownMenuItem<int>(
                       value: Gateway.presets.length,
-                      child: Text(context.tr('بوابة مخصصة / Sub2API')),
+                      child: Text(context.l10n.customGatewaySub2api),
                     ),
                   ],
                   onChanged: busy
@@ -161,11 +170,9 @@ class _KeyFormState extends State<KeyForm> {
                     keyboardType: TextInputType.url,
                     autocorrect: false,
                     decoration: InputDecoration(
-                      labelText: 'Base URL',
+                      labelText: context.l10n.baseUrl,
                       hintText: 'https://gateway.example.com/v1',
-                      helperText: context.tr(
-                        'اكتب عنوان API الأساسي بحسب توثيق الخدمة.',
-                      ),
+                      helperText: context.l10n.enterTheBaseApiUrlFromThe,
                       errorText: addressError == null
                           ? null
                           : context.tr(addressError!),
@@ -180,7 +187,7 @@ class _KeyFormState extends State<KeyForm> {
                     initialValue: protocol,
                     isExpanded: true,
                     decoration: InputDecoration(
-                      labelText: context.tr('بروتوكول المحادثة'),
+                      labelText: context.l10n.chatProtocol,
                     ),
                     items: [
                       for (final value in GatewayProtocol.values)
@@ -212,16 +219,14 @@ class _KeyFormState extends State<KeyForm> {
                             mode: LaunchMode.externalApplication,
                           ),
                     icon: const Icon(Icons.open_in_new),
-                    label: Text(context.tr('بوابة MWAPI · الحصول على مفتاح')),
+                    label: Text(context.l10n.mwapiGatewayGetAKey),
                   ),
                 const SizedBox(height: 16),
                 TextField(
                   controller: name,
                   enabled: !busy,
                   maxLength: 30,
-                  decoration: InputDecoration(
-                    labelText: context.tr('اسم المفتاح'),
-                  ),
+                  decoration: InputDecoration(labelText: context.l10n.keyName),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -233,10 +238,10 @@ class _KeyFormState extends State<KeyForm> {
                   textDirection: TextDirection.ltr,
                   onSubmitted: (_) => submit(),
                   decoration: InputDecoration(
-                    labelText: 'API Key',
+                    labelText: context.l10n.apiKeyLabel,
                     errorText: error == null ? null : context.tr(error!),
                     suffixIcon: IconButton(
-                      tooltip: context.tr('لصق'),
+                      tooltip: context.l10n.paste,
                       icon: const Icon(Icons.content_paste_outlined),
                       onPressed: busy
                           ? null
@@ -257,7 +262,9 @@ class _KeyFormState extends State<KeyForm> {
                   child: FilledButton(
                     onPressed: busy ? null : submit,
                     child: Text(
-                      context.tr(busy ? 'جارٍ الحفظ…' : 'حفظ ومتابعة'),
+                      context.tr(
+                        busy ? appSource.saving : appSource.saveAndContinue,
+                      ),
                     ),
                   ),
                 ),

@@ -1,0 +1,5 @@
+// Generated from lib/l10n/app_ar.arb.
+"CFBundleDisplayName" = "محادثات MWAPI";
+"NSMicrophoneUsageDescription" = "استخدم الميكروفون لإملاء الرسائل والمحادثة الصوتية.";
+"NSSpeechRecognitionUsageDescription" = "حوّل كلامك إلى نص في المحادثة.";
+"NSPhotoLibraryAddUsageDescription" = "احفظ الرسومات من الردود في معرض الصور.";

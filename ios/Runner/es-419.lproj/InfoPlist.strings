@@ -1,0 +1,7 @@
+// Generated from lib/l10n/app_es.arb.
+"CFBundleDisplayName" = "MWAPI Chat";
+"NSMicrophoneUsageDescription" = "Usa el micrófono para dictar mensajes y tener conversaciones por voz.";
+"NSSpeechRecognitionUsageDescription" = "Convierte tu voz en texto dentro de la conversación.";
+"NSPhotoLibraryAddUsageDescription" = "Guarda los dibujos de las respuestas en la galería de fotos.";
+"NSPhotoLibraryUsageDescription" = "Elige una foto para enviar en la conversación.";
+"MWAPIFirebaseNotificationTest" = "Prueba de notificación de Firebase";

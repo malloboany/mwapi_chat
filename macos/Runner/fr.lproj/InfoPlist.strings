@@ -1,0 +1,5 @@
+// Generated from lib/l10n/app_fr.arb.
+"CFBundleDisplayName" = "MWAPI Chat";
+"NSMicrophoneUsageDescription" = "Utilisez le microphone pour dicter des messages et participer à des conversations vocales.";
+"NSSpeechRecognitionUsageDescription" = "Convertissez votre parole en texte dans la conversation.";
+"NSPhotoLibraryAddUsageDescription" = "Enregistrez les dessins des réponses dans la photothèque.";

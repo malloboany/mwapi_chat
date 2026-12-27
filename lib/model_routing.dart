@@ -1,5 +1,6 @@
 import 'chat.dart';
 import 'mwapi.dart' show isImageModel;
+import 'localization.dart';
 
 /// Select from the current key's catalog only. Names are advisory because
 /// gateway catalogs do not provide uniform capability metadata.
@@ -84,5 +85,5 @@ Future<Turn> tryModelRoutes(
       onFallback?.call();
     }
   }
-  throw const ChatError('تعذّر تحديد نموذج مناسب.');
+  throw ChatError(appSource.couldNotSelectASuitableModel);
 }

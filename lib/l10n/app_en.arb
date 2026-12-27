@@ -1,0 +1,941 @@
+{
+  "@@locale": "en",
+  "languageName": "English",
+  "@languageName": {
+    "description": "The native name of this language, shown in the language picker."
+  },
+  "aCsvFieldHasAnUnclosedQuote": "A CSV field has an unclosed quote.",
+  "aKeyReachedItsDailyBudget": "A key reached its daily budget.",
+  "aScheduledTaskIsDue": "A scheduled task is due.",
+  "aScheduledTaskIsDueOpenThe": "A scheduled task is due. Open the app to continue.",
+  "addGatewayAndKey": "Add gateway and key",
+  "addKey": "Add key",
+  "addMemory": "Add memory",
+  "addModel": "Add model",
+  "addSharedFile": "Add shared file",
+  "afterInstallingTheVoiceReturnToThe": "After installing the voice, return to the chat and try read aloud again.",
+  "all": "All",
+  "allConversationsDeleted": "All conversations deleted.",
+  "allGeneralAndProjectConversationsRepliesAnd": "All general and project conversations, replies, and attachments will be deleted. Projects, shared files, memory, and keys will be kept.",
+  "allProjects": "All projects",
+  "allow": "Allow",
+  "allowMcpToolCall": "Allow MCP tool call?",
+  "allowMicrophoneAccess": "Allow microphone access.",
+  "allowNotificationsInSystemSettings": "Allow notifications in system settings.",
+  "allowTheAppToAddPhotosIn": "Allow the app to add photos in device settings.",
+  "allowTheAppToUseSpeechRecognition": "Allow the app to use speech recognition.",
+  "allowTheAppToUseTheMicrophone": "Allow the app to use the microphone.",
+  "alwaysSearch": "Always search",
+  "alwaysSearchMode": "Always search",
+  "andItsAttachmentsAndSavedRepliesWill": "“{name}” and its attachments and saved replies will be permanently removed from history.",
+  "@andItsAttachmentsAndSavedRepliesWill": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "answerStyleProjectBackgroundOrWorkingRules": "Answer style, project background or working rules…",
+  "answerWithoutWebSearchOrBrowsingTools": "Answer without web search or browsing tools.",
+  "apiGateway": "API gateway",
+  "apiKeyLabel": "API key",
+  "apnsRegistrationFailedCheckSigningAndNotification": "APNs registration failed. Check signing and notification settings.",
+  "appLanguage": "App language",
+  "appTitle": "MWAPI Chat",
+  "appUsageEventsOnly": "App usage events only",
+  "appVersion": "Version",
+  "apply": "Apply",
+  "arabic": "Arabic",
+  "arabicShort": "Arabic",
+  "arabicSpeechLanguage": "Arabic",
+  "arabicVoiceSetup": "Arabic voice setup",
+  "assistant": "Assistant",
+  "assistantInstructions": "Assistant instructions",
+  "assistantName": "Assistant name",
+  "assistantsRoutingAndMcp": "Assistants, routing and MCP",
+  "attach": "Attach",
+  "attachAReferenceImage": "Attach a reference image",
+  "autoWeb": "Auto web",
+  "automaticDuckduckgoAndBing": "Automatic · DuckDuckGo and Bing",
+  "automaticReplyLanguage": "Automatic (reply language)",
+  "automaticSearch": "Automatic search",
+  "availableMcpTools": "Available MCP tools",
+  "availableModels": "Available models",
+  "backToChat": "Back to chat",
+  "backupAndSync": "Backup and sync",
+  "backupRestored": "Backup restored.",
+  "balanceAndUsage": "Balance and usage",
+  "balanceAndUsageForKey": "Balance and usage · {name}",
+  "@balanceAndUsageForKey": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "baseUrl": "Base URL",
+  "bearerTokenOptional": "Bearer token (optional)",
+  "branchFromHere": "Branch from here",
+  "branchFromHere2": "Branch from here?",
+  "braveApiKey": "Brave API key",
+  "braveSearchApi": "Brave Search API",
+  "braveSearchKey": "Brave Search key",
+  "calculatingDataAnalysisResults": "Calculating data analysis results…",
+  "callingMcpTool": "Calling MCP tool…",
+  "cancel": "Cancel",
+  "chatProtocol": "Chat protocol",
+  "chatSearch": "Chat search",
+  "chatsAndPrivacy": "Chats and privacy",
+  "checkThatTheModelIsAvailableAnd": "Check that the model is available and supports the request.",
+  "chooseAFileOf10MbOr": "Choose a file of 10 MB or less.",
+  "chooseAFutureTimeOrDisableThe": "Choose a future time or disable the task.",
+  "chooseAGatewayThatSupportsTheImages": "Choose a gateway that supports the Images API.",
+  "chooseAGptImageModelToEdit": "Choose a GPT Image model to edit a reference image.",
+  "chooseAJpegPngWebpOrGif": "Choose a JPEG, PNG, WebP or GIF image.",
+  "chooseAPngJpegOrWebpImage": "Choose a PNG, JPEG or WebP image up to 5 MB.",
+  "chooseAnImageOf5MbOr": "Choose an image of 5 MB or less.",
+  "chooseAnImageOrPdfToExtract": "Choose an image or PDF to extract text.",
+  "chooseTheServiceAndPasteItsKey": "Choose the service and paste its key. It is stored securely on this device and is used only with this gateway.",
+  "clearFilters": "Clear filters",
+  "clearTheGeneralAndProjectConversationHistory": "Clear the general and project conversation history from this device.",
+  "close": "Close",
+  "code": "Code",
+  "codeExecuted": "Code executed",
+  "codeExecutionFailed": "Code execution failed",
+  "codeFile": "Code file",
+  "codeIsTooLarge": "Code is too large.",
+  "codeWithLanguage": "{language} code",
+  "@codeWithLanguage": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "compareAnswers": "Compare answers",
+  "compareModels": "Compare models",
+  "comparisonSaved": "Comparison saved.",
+  "configureReportService": "Configure report service",
+  "connect": "Connect",
+  "connectedWaitingForReply": "Connected, waiting for reply…",
+  "connectingToTheModel": "Connecting to the model…",
+  "connectionInterruptedWhileDownloadingTheImage": "Connection interrupted while downloading the image.",
+  "connectionInterruptedWhileStreamingTheReply": "Connection interrupted while streaming the reply.",
+  "connectionTimedOutTheRequestMayHave": "Connection timed out. The request may have reached the service.",
+  "connectionToTheServiceWasInterrupted": "Connection to the service was interrupted.",
+  "contentIsReady": "Content is ready.",
+  "continueInASeparateChatContainingThe": "Continue in a separate chat containing the messages through this one. The original chat stays in your history.",
+  "continueLabel": "Continue",
+  "continueWithAnotherGateway": "Continue with another gateway?",
+  "continueWithThisAnswer": "Continue with this answer",
+  "conversationHistory": "Conversation history",
+  "conversationIsTooLargeTryASmaller": "Conversation is too large. Try a smaller image or start a new chat.",
+  "conversationUnavailable": "Conversation unavailable.",
+  "conversations": "Conversations",
+  "copied": "Copied.",
+  "copied2": "Copied",
+  "copy": "Copy",
+  "copyArtifact": "Copy artifact",
+  "copyCode": "Copy code",
+  "copyFcmToken": "Copy FCM token",
+  "copyRecoveryKey": "Copy recovery key",
+  "copyReply": "Copy reply",
+  "costForPeriod": "Cost · {period}",
+  "@costForPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "costToday": "Cost · Today",
+  "costTotal": "Cost · Total",
+  "couldNotAccessTheSyncFileCheck": "Could not access the sync file. Check the URL and permissions.",
+  "couldNotCompleteModelToolCalls": "Could not complete model tool calls.",
+  "couldNotCompleteTheOperationTryAgain": "Could not complete the operation. Try again.",
+  "couldNotConnectCheckYourInternetConnection": "Could not connect. Check your internet connection.",
+  "couldNotConnectToMcpServer": "Could not connect to MCP server.",
+  "couldNotConnectToSpeechRecognition": "Could not connect to speech recognition.",
+  "couldNotConnectToTheReportService": "Could not connect to the report service. Check its URL and token.",
+  "couldNotConvertTheDrawingToAn": "Could not convert the drawing to an image.",
+  "couldNotCreateConversationBranch": "Could not create conversation branch.",
+  "couldNotDeleteConversationHistory": "Could not delete conversation history.",
+  "couldNotDeleteTheConversationTryAgain": "Could not delete the conversation. Try again.",
+  "couldNotDeleteTheItem": "Could not delete the item.",
+  "couldNotDisplayTheDrawingOpenIts": "Could not display the drawing. Open its code.",
+  "couldNotDownloadTheImageDueTo": "Could not download the image due to too many redirects.",
+  "couldNotDownloadTheImageHttp": "Could not download the image (HTTP {status}).",
+  "@couldNotDownloadTheImageHttp": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotEnableFirebaseNotificationsOnThis": "Could not enable Firebase notifications on this device.",
+  "couldNotEncryptTheBackup": "Could not encrypt the backup.",
+  "couldNotExportTheConversation": "Could not export the conversation.",
+  "couldNotExtractTextChooseAVision": "Could not extract text. Choose a vision-capable model.",
+  "couldNotGenerateAPdfOnThis": "Could not generate a PDF on this device.",
+  "couldNotGenerateTheScheduledReport": "Could not generate the scheduled report.",
+  "couldNotGetAResponseFromThis": "Could not get a response from this model.",
+  "couldNotLoadModels": "Could not load models.",
+  "couldNotLoadScheduledTasks": "Could not load scheduled tasks.",
+  "couldNotLoadUsageData": "Could not load usage data.",
+  "couldNotMoveTheConversation": "Could not move the conversation.",
+  "couldNotObtainFcmToken": "Could not obtain FCM token.",
+  "couldNotOpenConversationHistoryOnThis": "Could not open conversation history on this device.",
+  "couldNotOpenFavorites": "Could not open favorites.",
+  "couldNotOpenSavedComparisons": "Could not open saved comparisons.",
+  "couldNotOpenTheBackupCheckThe": "Could not open the backup. Check the recovery key and file.",
+  "couldNotOpenTheFileOnThis": "Could not open the file on this device.",
+  "couldNotOpenTheImageOnThis": "Could not open the image on this device.",
+  "couldNotOpenTheLink": "Could not open the link.",
+  "couldNotOpenThePageSearchDevice": "Could not open the page. Search device settings for Text-to-speech or Speech Recognition & Synthesis in Google Play.",
+  "couldNotOpenThePreviewViewThe": "Could not open the preview. View the code or download the file.",
+  "couldNotOpenTheSource": "Could not open the source.",
+  "couldNotPlanTheResearchTryA": "Could not plan the research. Try a clearer question.",
+  "couldNotPlayAudio": "Could not play audio.",
+  "couldNotPrepareTheImage": "Could not prepare the image.",
+  "couldNotPrepareTheRequestCheckYour": "Could not prepare the request. Check your API key.",
+  "couldNotReadExcelXlsxFile": "Could not read Excel (xlsx) file.",
+  "couldNotReadMemory": "Could not read memory.",
+  "couldNotReadProjectFiles": "Could not read project files.",
+  "couldNotReadSavedWorkbookData": "Could not read saved workbook data.",
+  "couldNotReadTheConversation": "Could not read the conversation.",
+  "couldNotReadTheModelList": "Could not read the model list.",
+  "couldNotReadTheReplyAloud": "Could not read the reply aloud.",
+  "couldNotReadTheReportServiceConnection": "Could not read the report service connection.",
+  "couldNotReadWordDocument": "Could not read Word document.",
+  "couldNotReadYourKeysTryAgain": "Could not read your keys. Try again",
+  "couldNotRecogniseSpeech": "Could not recognise speech.",
+  "couldNotRecogniseSpeechCheckConnectionAnd": "Could not recognise speech. Check connection and language settings.",
+  "couldNotRecogniseSpeechCheckLanguageAnd": "Could not recognise speech. Check language and voice settings.",
+  "couldNotRecordTheFirebaseTest": "Could not record the Firebase test.",
+  "couldNotRenderPdfPagesForOcr": "Could not render PDF pages for OCR.",
+  "couldNotSaveASimilarMemoryMay": "Could not save. A similar memory may already exist.",
+  "couldNotSaveFile": "Could not save file.",
+  "couldNotSaveGatewaySettings": "Could not save gateway settings.",
+  "couldNotSaveKeysOnThisDevice": "Could not save keys on this device.",
+  "couldNotSaveOrLoadArtifactVersions": "Could not save or load Artifact versions.",
+  "couldNotSaveOrLoadTemplates": "Could not save or load templates.",
+  "couldNotSaveSearchSettings": "Could not save search settings.",
+  "couldNotSaveSettings": "Could not save settings.",
+  "couldNotSaveTheBudget": "Could not save the budget.",
+  "couldNotSaveTheComparison": "Could not save the comparison.",
+  "couldNotSaveTheImageToThe": "Could not save the image to the gallery.",
+  "couldNotSaveTheItem": "Could not save the item.",
+  "couldNotSaveTheKeyInSecure": "Could not save the key in secure storage.",
+  "couldNotSaveThePartialReply": "Could not save the partial reply.",
+  "couldNotSaveTheSearchKey": "Could not save the search key.",
+  "couldNotScheduleASystemReminder": "Could not schedule a system reminder.",
+  "couldNotSearchChats": "Could not search chats.",
+  "couldNotSelectASuitableModel": "Could not select a suitable model.",
+  "couldNotStartAChatFromThe": "Could not start a chat from the comparison.",
+  "couldNotStartTheMicrophone": "Could not start the microphone.",
+  "couldNotUpdateMemory": "Could not update memory.",
+  "couldNotUpdateScheduledTasks": "Could not update scheduled tasks.",
+  "couldNotUpdateTheProject": "Could not update the project.",
+  "couldNotUpdateTheReportService": "Could not update the report service.",
+  "couldNotVerifyOnline": "Could not verify online.",
+  "createBranch": "Create branch",
+  "creatingTheFile": "Creating the file…",
+  "creditBy": "By {author}",
+  "@creditBy": {
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "currentConnection": "Current connection",
+  "currentModel": "Current model",
+  "customAssistants": "Custom assistants",
+  "customGatewaySub2api": "Custom gateway / Sub2API",
+  "daily": "Daily",
+  "dailyBudget": "Daily budget",
+  "dailyCostReportedByGateways": "Daily cost reported by gateways",
+  "dailyLimit": "Daily limit",
+  "dailyUsage": "Daily usage",
+  "deepResearch": "Deep research",
+  "deepResearch2": "Deep Research",
+  "deepResearchTopicsPagesReviewed": "Deep research: {topics} topics, {pages} pages reviewed.",
+  "@deepResearchTopicsPagesReviewed": {
+    "placeholders": {
+      "topics": {
+        "type": "String"
+      },
+      "pages": {
+        "type": "String"
+      }
+    }
+  },
+  "deepResearchWithFailures": "Deep research: {topics} topics, {pages} pages reviewed, {failures} operations failed.",
+  "@deepResearchWithFailures": {
+    "placeholders": {
+      "topics": {
+        "type": "String"
+      },
+      "pages": {
+        "type": "String"
+      },
+      "failures": {
+        "type": "String"
+      }
+    }
+  },
+  "delete": "Delete",
+  "deleteAllConversations": "Delete all conversations",
+  "deleteAllConversations2": "Delete all conversations?",
+  "deleteAtLeastOneKeyRequired": "Delete (at least one key required)",
+  "deleteConversation": "Delete conversation?",
+  "deleteNamedItem": "Delete {name}",
+  "@deleteNamedItem": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteNamedItemQuestion": "Delete “{name}”?",
+  "@deleteNamedItemQuestion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteProject": "Delete project?",
+  "deleteProject2": "Delete project",
+  "deleteTemplate": "Delete template?",
+  "describeTheEdit": "Describe the edit…",
+  "describeTheImage": "Describe the image…",
+  "describeTheImageAndTheModelWill": "Describe the image and the model will generate it.",
+  "describeTheImageOrEdit": "Describe the image or edit.",
+  "deviceAndServerChangesMerged": "Device and server changes merged.",
+  "deviceRegisteredForNotifications": "Device registered for notifications.",
+  "dictationLanguage": "Dictation language",
+  "disabled": "Disabled",
+  "discardedWhenYouReturnHomeOpenAnother": "Discarded when you return home, open another chat, or close the app.",
+  "discoveringMcpTools": "Discovering MCP tools…",
+  "downloadFile": "Download file",
+  "drawingFromReply": "Drawing from reply",
+  "eachRunSendsThePromptToThe": "Each run sends the prompt to the selected gateway.",
+  "eachSelectedGatewayReceivesTheQuestionAnd": "Each selected gateway receives the question and each model may incur a request charge.",
+  "edit": "Edit",
+  "editArtifact": "Edit Artifact",
+  "editAssistant": "Edit assistant",
+  "editMcpServer": "Edit MCP server",
+  "editMemory": "Edit memory",
+  "editMessageInNewBranch": "Edit message in new branch",
+  "editTags": "Edit tags",
+  "editTask": "Edit task",
+  "editTemplate": "Edit template",
+  "enableNotificationPermissionFirst": "Enable notification permission first.",
+  "enableSystemReminders": "Enable system reminders",
+  "enabled": "Enabled",
+  "encryptedBackupSaved": "Encrypted backup saved.",
+  "encryptedBackupUploaded": "Encrypted backup uploaded.",
+  "encryptedBackupsIncludeChatsProjectsMemoryTemplates": "Encrypted backups include chats, projects, memory, templates, favorites and saved comparisons. Keep your recovery key somewhere safe.",
+  "english": "English",
+  "english2": "English",
+  "englishShort": "EN",
+  "enterAMemoryBetween1And600": "Enter a memory between 1 and 600 characters.",
+  "enterAQuestionOrTopicForDeep": "Enter a question or topic for deep research.",
+  "enterATaskNameAndProvideA": "Enter a task name and provide a prompt and model for reports.",
+  "enterAValidHttpsBaseUrlWithout": "Enter a valid HTTPS base URL without the full request path.",
+  "enterAValidNameAndHttpsUrl": "Enter a valid name and HTTPS URL.",
+  "enterAValidNameAndInstructionsOf": "Enter a valid name and instructions of up to 6,000 characters.",
+  "enterAValidPositiveAmount": "Enter a valid positive amount.",
+  "enterAValidRecoveryKey": "Enter a valid recovery key.",
+  "enterAnHttpsUrlAndAValid": "Enter an HTTPS URL and a valid connection token.",
+  "enterTheBaseApiUrlFromThe": "Enter the base API URL from the service documentation.",
+  "enterTheHttpsUrlOfTheWebdav": "Enter the HTTPS URL of the WebDAV sync file.",
+  "errorReportsWithoutConversationContent": "Error reports without conversation content",
+  "excelFileExceeds200000Cells": "Excel file exceeds 200,000 cells.",
+  "executionError": "Execution error",
+  "executionOutput": "Execution output",
+  "expiry": "Expiry",
+  "exportConversation": "Export conversation",
+  "exportEncryptedBackup": "Export encrypted backup",
+  "exportLabel": "Export",
+  "extractTextOcr": "Extract text (OCR)",
+  "extractedExcelDataExceeds2Mb": "Extracted Excel data exceeds 2 MB.",
+  "extractedText": "Extracted text",
+  "extractingPdfText": "Extracting PDF text…",
+  "extractingTextFromPage": "Extracting text from page {page}…",
+  "@extractingTextFromPage": {
+    "placeholders": {
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "extractingTextOcr": "Extracting text (OCR)…",
+  "favoriteTags": "Favorite tags",
+  "favorites": "Favorites",
+  "file": "File",
+  "fileNameLabel": "File: {name}",
+  "@fileNameLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fileReferenceCount": "File references ({count})",
+  "@fileReferenceCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSaved": "File saved.",
+  "fileSizeBytes": "{size} bytes",
+  "@fileSizeBytes": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSizeKilobytes": "{size} KB",
+  "@fileSizeKilobytes": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSizeMegabytes": "{size} MB",
+  "@fileSizeMegabytes": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "fileTextExceeds2MbSendAn": "File text exceeds 2 MB. Send an excerpt or summary.",
+  "fillTemplateVariables": "Fill template variables",
+  "finishDictation": "Finish dictation",
+  "firebaseAndNotifications": "Firebase and notifications",
+  "firebaseConfigured": "Firebase configured",
+  "firebaseIsNotConfiguredOnThisDevice": "Firebase is not configured on this device",
+  "firstKey": "Key 1",
+  "firstRun": "First run",
+  "fiveHours": "5 hours",
+  "forExampleIPreferExamplesInEnglish": "For example: I prefer examples in English.",
+  "forgetMemory": "Forget memory",
+  "gatewayServiceName": "Service: {gateway}",
+  "@gatewayServiceName": {
+    "placeholders": {
+      "gateway": {
+        "type": "String"
+      }
+    }
+  },
+  "gatewaySettings": "Gateway settings",
+  "generalConversations": "General conversations",
+  "generateAReportWithAModel": "Generate a report with a model",
+  "generateKey": "Generate key",
+  "generatedImage": "Generated image",
+  "generatingImage": "Generating image…",
+  "hideCode": "Hide code",
+  "hideRecoveryKey": "Hide recovery key",
+  "home": "Home",
+  "httpsMcpUrl": "HTTPS MCP URL",
+  "httpsReportServiceUrl": "HTTPS report service URL",
+  "image": "Image",
+  "imageConversation": "Image conversation",
+  "imageDownloadTimedOut": "Image download timed out.",
+  "imageGeneration": "Image generation",
+  "imageSavedToGallery": "Image saved to gallery.",
+  "inTheEngineSettingsChooseInstallVoice": "In the engine settings, choose Install voice data and download the language you need.",
+  "includeSourceLinks": "Include source links",
+  "inputTokens": "Input tokens",
+  "insert": "Insert",
+  "installOrUpdateGoogleSpeechEngine": "Install or update Google speech engine",
+  "installVoiceData": "Install voice data",
+  "insufficientAvailableBalance": "Insufficient available balance.",
+  "interactivePage": "Interactive page",
+  "interruptAndSpeak": "Interrupt and speak",
+  "invalidBackupFormat": "Invalid backup format.",
+  "invalidImageDownloadUrl": "Invalid image download URL.",
+  "invalidTemplateTitleOrText": "Invalid template title or text.",
+  "invalidVoiceRequest": "Invalid voice request.",
+  "keyAndGateway": "Key and gateway",
+  "keyName": "Key name",
+  "keyOptions": "Key options",
+  "keyQuota": "Key quota",
+  "keys": "Keys",
+  "last30Days": "Last 30 days",
+  "last7Days": "Last 7 days",
+  "lastUpdated": "Last updated",
+  "limitForPeriod": "Limit · {period}",
+  "@limitForPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "listening": "Listening…",
+  "loading": "Loading…",
+  "localDataChangedDuringSyncTryAgain": "Local data changed during sync. Try again.",
+  "localPythonExecutionSupportsBoundedCalculationsLists": "Local Python execution supports bounded calculations, lists and loops without external libraries.",
+  "localToolResultsWereRetainedBecauseThe": "Local tool results were retained because the model could not finish its reply.",
+  "markdownDocument": "Markdown document",
+  "mcpServers": "MCP servers",
+  "memory": "Memory",
+  "memoryEntryDeleted": "Memory entry deleted.",
+  "memoryIsFullDeleteAnOldMemory": "Memory is full. Delete an old memory first.",
+  "memoryUpdated": "Memory updated.",
+  "microphoneUnavailable": "Microphone unavailable.",
+  "modelId": "Model ID",
+  "modelIsThinking": "Model is thinking…",
+  "modelUsed": "Model used: {model}",
+  "@modelUsed": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "month": "Month",
+  "monthlyLimit": "Monthly limit",
+  "monthlyUsage": "Monthly usage",
+  "more": "More",
+  "moveConversationToProject": "Move conversation to project",
+  "mwapiDefault": "MWAPI (default)",
+  "mwapiGatewayGetAKey": "MWAPI gateway · Get a key",
+  "mwapiIsTheDefaultGatewayChooseAnother": "MWAPI is the default gateway. Choose another service or add your own Sub2API URL. Each connection has its own API key.",
+  "name": "Name",
+  "nativeFirebaseNotificationTest": "Firebase notification test",
+  "nativeMicrophonePurpose": "Use the microphone to dictate messages and have voice conversations.",
+  "nativePhotoSavePurpose": "Save drawings from replies to the photo library.",
+  "nativePhotoSelectPurpose": "Choose a photo to send in the conversation.",
+  "nativeSpeechRecognitionPurpose": "Convert your speech to text in the conversation.",
+  "newAssistant": "New assistant",
+  "newChat": "New chat",
+  "newChatIn": "New chat in {project}",
+  "@newChatIn": {
+    "placeholders": {
+      "project": {
+        "type": "String"
+      }
+    }
+  },
+  "newMcpServer": "New MCP server",
+  "newProject": "New project",
+  "newScheduledReport": "New scheduled report",
+  "newTask": "New task",
+  "newTemplate": "New template",
+  "noClearSpeechDetectedTryAgain": "No clear speech detected. Try again.",
+  "noFavoritesYet": "No favorites yet.",
+  "noMatchingChats": "No matching chats.",
+  "noProjectsYet": "No projects yet.",
+  "noReadableCellsWereFoundInThe": "No readable cells were found in the Excel file.",
+  "noReadableTableDataWasFound": "No readable table data was found.",
+  "noReadableTextWasFound": "No readable text was found.",
+  "noRequestsRecordedYet": "No requests recorded yet.",
+  "noResponseContentWasReceivedBeforeThe": "No response content was received before the timeout. Try again without streaming.",
+  "noSavedComparisons": "No saved comparisons.",
+  "noSavedConversationsYet": "No saved conversations yet.",
+  "noSavedMemoriesAskTheAssistantTo": "No saved memories. Ask the assistant to remember something, or add an entry here.",
+  "noScheduledTasks": "No scheduled tasks.",
+  "noTemplates": "No templates.",
+  "noTextWasFoundInTheWord": "No text was found in the Word document.",
+  "noToolsAvailable": "No tools available.",
+  "notificationPermission": "Notification permission",
+  "notificationSent": "Notification sent.",
+  "notificationUpdates": "MWAPI updates",
+  "notifyWhenTheReportFinishes": "Notify when the report finishes",
+  "numberedKey": "Key {number}",
+  "@numberedKey": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "off": "Off",
+  "onAppleDevicesManageSystemVoicesIn": "On Apple devices, manage system voices in accessibility and speech settings.",
+  "onLabel": "On",
+  "onSamsungDevicesSettingsGeneralManagementText": "On Samsung devices: Settings → General management → Text-to-speech.",
+  "once": "Once",
+  "oneDay": "1 day",
+  "openArtifact": "Open artifact",
+  "openMwapiGateway": "Open MWAPI gateway",
+  "openSpeechSettings": "Open speech settings",
+  "openTextToSpeechSettingsAndChoose": "Open text-to-speech settings and choose an engine that supports your language, such as Google.",
+  "openVoiceConversation": "Open voice conversation",
+  "optionalLeaveBlankToUseTheAutomatic": "Optional. Leave blank to use the automatic search engines.",
+  "outputTokens": "Output tokens",
+  "packageAttachmentsInAZip": "Package attachments in a ZIP",
+  "paste": "Paste",
+  "pasteAValidApiKey": "Paste a valid API key.",
+  "pdfWordExcelCsvTextOrImage": "PDF, Word, Excel, CSV, text or image",
+  "photoFromGallery": "Photo from gallery",
+  "planningDeepResearch": "Planning deep research…",
+  "plansSeveralTopicsSearchesAndReadsSources": "Plans several topics, searches and reads sources, then writes a cited report. Requires time and at least two model requests.",
+  "preferredModel": "Preferred model",
+  "preview": "Preview",
+  "previewForFormat": "Preview · {format}",
+  "@previewForFormat": {
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "previewIsUnavailableOnThisDevice": "Preview is unavailable on this device.",
+  "primaryKey": "Primary key",
+  "project": "Project",
+  "projectHeading": "Project",
+  "projectInstructionsAndSharedFilesWillBe": "Project instructions and shared files will be deleted, and conversations will return to the general history.",
+  "projectName": "Project name",
+  "projectSaved": "Project saved.",
+  "projectSettings": "Project settings",
+  "projects": "Projects",
+  "projectsSupportUpTo8FilesTotalling": "Projects support up to 8 files totalling 15 MB.",
+  "promptLibrary": "Prompt library",
+  "pythonLocalExecution": "Python · Local execution",
+  "questionForAllModels": "Question for all models",
+  "quotaRemaining": "Quota remaining",
+  "quotaUsed": "Quota used",
+  "readAloud": "Read aloud",
+  "readAloudLanguage": "Read-aloud language",
+  "readingAWebPage": "Reading a web page…",
+  "readingSourcesOf": "Reading sources {first}–{last} of {total}…",
+  "@readingSourcesOf": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "readingTheReply": "Reading the reply…",
+  "receivedAnInvalidPartOfTheResponse": "Received an invalid part of the response stream.",
+  "receivingReply": "Receiving reply…",
+  "recoveryKey": "Recovery key",
+  "recoveryKeyCopied": "Recovery key copied.",
+  "refresh": "Refresh",
+  "refreshList": "Refresh list",
+  "regenerate": "Regenerate",
+  "regenerateReply": "Regenerate reply?",
+  "regenerateReplyInNewBranch": "Regenerate reply in new branch",
+  "remaining": "Remaining",
+  "remainingInPeriod": "Remaining in {period}",
+  "@remainingInPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "remainingOver1Day": "Remaining over 1 day",
+  "remainingOver5Hours": "Remaining over 5 hours",
+  "remainingOver7Days": "Remaining over 7 days",
+  "removeAttachment": "Remove attachment",
+  "removeFileFromProject": "Remove file from project",
+  "removeFromFavorites": "Remove from favorites",
+  "removeLabel": "Remove",
+  "removedKey": "Removed key",
+  "rename": "Rename",
+  "renameKey": "Rename key",
+  "repeat": "Repeat",
+  "replyStoppedBeforeCompletion": "Reply stopped before completion.",
+  "replyStoppedYouCanRetryIt": "Reply stopped. You can retry it.",
+  "reportPrompt": "Report prompt",
+  "reportServiceToken": "Report service token",
+  "reportsRunWhileTheAppIsActive": "Reports run while the app is active and when it reopens. Enable system notifications to receive reminders.",
+  "requests": "Requests",
+  "requestsForPeriod": "Requests · {period}",
+  "@requestsForPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "requestsToday": "Requests · Today",
+  "requestsTotal": "Requests · Total",
+  "researchingTopics": "Researching {count} topics…",
+  "@researchingTopics": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "responseStopped": "Response stopped.",
+  "responseStreamEndedBeforeCompletion": "Response stream ended before completion.",
+  "restore": "Restore",
+  "restoreBackup": "Restore backup?",
+  "restoreFromFile": "Restore from file",
+  "restoreVersion": "Restore version",
+  "result": "Result",
+  "retrievingExcerptsAndAnalysingFilesLocally": "Retrieving excerpts and analysing files locally…",
+  "retrievingFileExcerpts": "Retrieving file excerpts…",
+  "retryReply": "Retry reply",
+  "retrySavingReply": "Retry saving reply",
+  "retryWithoutStreaming": "Retry without streaming",
+  "runCode": "Run code",
+  "runNow": "Run now",
+  "runningCodeLocally": "Running code locally…",
+  "runningTask": "Running task…",
+  "save": "Save",
+  "saveAndContinue": "Save and continue",
+  "saveComparison": "Save comparison",
+  "saveProject": "Save project",
+  "saveToFavorites": "Save to favorites",
+  "saveToGallery": "Save to gallery",
+  "saveVersion": "Save version",
+  "savedComparisons": "Saved comparisons",
+  "savedMemory": "Saved memory",
+  "savedToFavorites": "Saved to favorites.",
+  "saving": "Saving…",
+  "scheduledTasks": "Scheduled tasks",
+  "searchEngine": "Search engine",
+  "searchFilters": "Search filters",
+  "searchKeyContainsInvalidCharacters": "Search key contains invalid characters.",
+  "searchOnEveryMessageQuestionTermsMay": "Search on every message. Question terms may be sent to the search engine.",
+  "searchReachedTheMaximumToolSteps": "Search reached the maximum tool steps.",
+  "searchTemplates": "Search templates",
+  "searchTitlesAndMessages": "Search titles and messages…",
+  "searchesWhenCurrentInformationIsNeededSearch": "Searches when current information is needed. Search terms may be sent to the search engine.",
+  "searchingTheWeb": "Searching the web…",
+  "select": "Select",
+  "selectASuitableModelAndRetryService": "Select a suitable model and retry service failures using the current key.",
+  "selectModel": "Select model",
+  "send": "Send",
+  "separateTagsWithCommas": "Separate tags with commas.",
+  "serverCopySyncedToThisDevice": "Server copy synced to this device.",
+  "serverName": "Server name",
+  "serverReports": "Server reports",
+  "setBudget": "Set budget",
+  "settings": "Settings",
+  "sevenDays": "7 days",
+  "share": "Share",
+  "sharedFiles": "Shared files",
+  "sharedInstructions": "Shared instructions",
+  "showCode": "Show code",
+  "showRecoveryKey": "Show recovery key",
+  "smartModelRouting": "Smart model routing",
+  "smartRouting": "Smart routing",
+  "someEarlierContextCouldNotBeIncluded": "Some earlier context could not be included. The original messages are available in the conversation history.",
+  "someMcpServersCouldNotBeReached": "Some MCP servers could not be reached.",
+  "someSearchResultsCouldNotBeAccessed": "Some search results could not be accessed.",
+  "sourcesAndSearchResults": "Sources and search results",
+  "speakingLanguage": "Speaking language",
+  "speechEngineSettings": "Speech engine settings",
+  "speechRecognitionIsUnavailableForThisLanguage": "Speech recognition is unavailable for this language.",
+  "speechRecognitionIsUnavailableOnThisDevice": "Speech recognition is unavailable on this device.",
+  "startANewBranchBeforeThisReply": "Start a new branch before this reply and ask the model for a new answer. The original reply stays in the original chat.",
+  "startVoiceConversation": "Start voice conversation",
+  "stop": "Stop",
+  "stopVoice": "Stop voice",
+  "stoppingTheReply": "Stopping the reply…",
+  "sub2apiAuto": "Sub2API · auto",
+  "summarizingTheConversation": "Summarizing the conversation…",
+  "svgDrawing": "SVG drawing",
+  "switchToRegularChat": "Switch to regular chat",
+  "switchToTemporaryChat": "Switch to temporary chat",
+  "switchingToAnAlternativeModel": "Switching to an alternative model…",
+  "syncConflict": "Sync conflict",
+  "syncNow": "Sync now",
+  "tableExceeds200000Cells": "Table exceeds 200,000 cells.",
+  "tags": "Tags",
+  "tapTheMicrophoneToStart": "Tap the microphone to start",
+  "taskName": "Task name",
+  "templateText": "Template text",
+  "templateTitle": "Template title",
+  "temporaryChat": "Temporary chat",
+  "temporaryChatForProject": "Temporary chat · {project}",
+  "@temporaryChatForProject": {
+    "placeholders": {
+      "project": {
+        "type": "String"
+      }
+    }
+  },
+  "temporaryChatIn": "Temporary chat in {project}",
+  "@temporaryChatIn": {
+    "placeholders": {
+      "project": {
+        "type": "String"
+      }
+    }
+  },
+  "temporaryChatIncognito": "Temporary chat · Incognito",
+  "temporaryChatItIsDiscardedWhenYou": "Temporary chat. It is discarded when you return home, open another chat or close the app. Memory is disabled and requests reach the selected API gateway.",
+  "temporaryVoiceConversation": "Temporary voice conversation",
+  "testAnalyticsAndCrashlytics": "Test Analytics and Crashlytics",
+  "testConnection": "Test connection",
+  "testEventAndNonFatalErrorRecorded": "Test event and non-fatal error recorded.",
+  "testLocalNotification": "Test local notification",
+  "text": "Text",
+  "textExtractedAndAttached": "Text extracted and attached.",
+  "textToSpeechIsUnavailableOnThis": "Text-to-speech is unavailable on this device.",
+  "textToSpeechSetup": "Text-to-speech setup",
+  "theAssistantRemembersSavedPreferencesAndFacts": "The assistant remembers saved preferences and facts across conversations. They are stored on this device and included in reply context when enabled.",
+  "theBackupExceeds32Mb": "The backup exceeds 32 MB.",
+  "theBackupOrSyncOperationFailed": "The backup or sync operation failed.",
+  "theBackupWillReplaceThisDeviceS": "The backup will replace this device’s chats, projects, memory, templates, favorites and saved comparisons.",
+  "theConversationWasClosed": "The conversation was closed.",
+  "theCurrentApiKeyContainsInvalidCharacters": "The current API key contains invalid characters. Remove it in Keys and add it again.",
+  "theCurrentConversationContextWillBeSent": "The current conversation context will be sent to {gateway} ({address}).",
+  "@theCurrentConversationContextWillBeSent": {
+    "placeholders": {
+      "gateway": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "theCurrentSpeechEngineDoesNotSupport": "The current speech engine does not support this language.",
+  "theDeviceAndServerCopiesDifferThe": "The device and server copies differ. The copy you choose will replace the other one.",
+  "theDeviceAndServerCopiesMatch": "The device and server copies match.",
+  "theExportExceeds25Mb": "The export exceeds 25 MB.",
+  "theFollowingDataWillBeSentTo": "The following data will be sent to the server and the tool may perform an external action.",
+  "theGatewaySuppliedNoCostData": "The gateway supplied no cost data.",
+  "theImageFormatIsUnsupported": "The image format is unsupported.",
+  "theItemExceedsTheStorageLimits": "The item exceeds the storage limits.",
+  "theKeyContainsInvalidApiKeyCharacters": "The key contains invalid API key characters. Paste it again.",
+  "theKeyContainsInvalidCharactersRemoveIt": "The key contains invalid characters. Remove it and add it again.",
+  "theKeyWillBeRemovedFromThis": "The key will be removed from this device and remains valid with the provider.",
+  "theLastRunDidNotComplete": "The last run did not complete.",
+  "theModelStoppedBeforeFinishingTheSummary": "The model stopped before finishing the summary.",
+  "theRemainingContextExceedsTheModelLimit": "The remaining context exceeds the model limit. Try a shorter message or a smaller attachment.",
+  "theReportServiceReturnedTooMuchData": "The report service returned too much data.",
+  "theSavedReportForThisTaskWill": "The saved report for this task will be deleted.",
+  "theScheduledReportIsReady": "The scheduled report is ready.",
+  "theScheduledTaskChangedReopenItTo": "The scheduled task changed. Reopen it to try again.",
+  "theSecurityLayerRejectedTheRequestAnd": "The security layer rejected the request and returned a verification page.",
+  "theServerCopyChangedDuringSyncTry": "The server copy changed during sync. Try again.",
+  "theServerFileIsMissingCreateIt": "The server file is missing. Create it from this device?",
+  "theServiceCouldNotCompleteTheRequest": "The service could not complete the request.",
+  "theServiceDeniedAccessToThisEndpoint": "The service denied access to this endpoint.",
+  "theServiceDidNotReturnAValid": "The service did not return a valid multi-topic research plan.",
+  "theServiceDidNotReturnBalanceOr": "The service did not return balance or usage data for this key.",
+  "theServiceRejectedTheCredentials": "The service rejected the credentials.",
+  "theServiceReturnedAnInvalidImage": "The service returned an invalid image.",
+  "theServiceReturnedAnUnexpectedResponse": "The service returned an unexpected response.",
+  "theServiceReturnedNoImage": "The service returned no image.",
+  "theServiceReturnedNoTextReply": "The service returned no text reply.",
+  "theServiceStoppedRespondingDueToA": "The service stopped responding due to a processing error.",
+  "theSyncServerMustProvideAStrong": "The sync server must provide a strong ETag.",
+  "theTaskChangedOrTheServerReached": "The task changed or the server reached its limit.",
+  "theTaskKeyIsUnavailableEditThe": "The task key is unavailable. Edit the task to choose a key.",
+  "theTemplateWasDeleted": "The template was deleted.",
+  "theTextExceedsTheExportLimit": "The text exceeds the export limit.",
+  "theseFilesAreAvailableToProjectChats": "These files are available to project chats for retrieval and table analysis. Limit: 8 files / 15 MB.",
+  "thisConversationWasDeletedOpenANew": "This conversation was deleted. Open a new chat.",
+  "thisDeviceSNotificationTokenIsSent": "This device''s notification token is sent to the report service.",
+  "thisGatewayDoesNotProvideBalanceAnd": "This gateway does not provide balance and usage data.",
+  "thisKeyIsAlreadySavedAs": "This key is already saved as “{name}”.",
+  "@thisKeyIsAlreadySavedAs": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "thisLinkCannotBeOpened": "This link cannot be opened.",
+  "thisModelDoesNotSupportAutomaticSearch": "This model does not support automatic search. You can select Always search.",
+  "thisModelHasAlreadyBeenAddedFor": "This model has already been added for this key.",
+  "thisTaskHasNotRunYet": "This task has not run yet.",
+  "timedOutWaitingForTheReply": "Timed out waiting for the reply.",
+  "today": "Today",
+  "tokens": "Tokens",
+  "tokensForPeriod": "Tokens · {period}",
+  "@tokensForPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensToday": "Tokens · Today",
+  "tokensTotal": "Tokens · Total",
+  "total": "Total",
+  "turnWebOff": "Turn web off",
+  "uncompressedExcelDataExceeds32Mb": "Uncompressed Excel data exceeds 32 MB.",
+  "unreadableMarkersIndicatePartsThatCouldNot": "Unreadable markers indicate parts that could not be read from the attachment.",
+  "unsupportedFileTypeChoosePdfWordDocx": "Unsupported file type. Choose PDF, Word (docx), Excel (xlsx), CSV, a text file or an image.",
+  "untitled": "Untitled",
+  "usageAndBudgets": "Usage and budgets",
+  "usageForPeriod": "Usage · {period}",
+  "@usageForPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "usageLimitReachedTryAgainLater": "Usage limit reached. Try again later.",
+  "usageRecordedOnThisDevice": "Usage recorded on this device",
+  "use": "Use",
+  "useAsReferenceImage": "Use as reference image",
+  "useDeviceCopy": "Use device copy",
+  "useMemory": "Use memory",
+  "useServerCopy": "Use server copy",
+  "useTheSameFileUrlAndRecovery": "Use the same file URL and recovery key on each device.",
+  "useUpTo12TagsWith40": "Use up to 12 tags with 40 characters per tag.",
+  "usedReferencesFromLocalFiles": "Used {count} references from local files.",
+  "@usedReferencesFromLocalFiles": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "version": "Version",
+  "voiceAndSpeech": "Voice and speech",
+  "voiceConversation": "Voice conversation",
+  "voiceDataForThisLanguageIsNot": "Voice data for this language is not installed.",
+  "voiceDictation": "Voice dictation",
+  "voiceIsUnavailableForThisLanguage": "Voice is unavailable for this language.",
+  "voiceReplyInterrupted": "Voice reply interrupted.",
+  "voiceServiceIsUnavailableOnThisDevice": "Voice service is unavailable on this device.",
+  "voiceSetupAndLanguageDownloads": "Voice setup and language downloads",
+  "waitingForApnsDeviceRegistration": "Waiting for APNs device registration…",
+  "waitingForReply": "Waiting for reply…",
+  "walletBalance": "Wallet balance",
+  "webOff": "Web off",
+  "webdavFileUrl": "WebDAV file URL",
+  "webdavPassword": "WebDAV password",
+  "webdavSync": "WebDAV sync",
+  "webdavUsername": "WebDAV username",
+  "week": "Week",
+  "weekly": "Weekly",
+  "weeklyLimit": "Weekly limit",
+  "weeklyUsage": "Weekly usage",
+  "whatImageWouldYouLike": "What image would you like?",
+  "whatWouldYouLikeToAsk": "What would you like to ask?",
+  "wordDocumentIsDamagedOrUnsupported": "Word document is damaged or unsupported.",
+  "writeAMessageOrAttachAnImage": "Write a message or attach an image.",
+  "writeYourMessage": "Write your message…",
+  "writingReportFromReviewedPages": "Writing report from {count} reviewed pages…",
+  "@writingReportFromReviewedPages": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "you": "You",
+  "youApproveEachToolCallBeforeIt": "You approve each tool call before it is sent to an MCP server.",
+  "youCanManuallyEnterAModelId": "You can manually enter a model ID available to your key.",
+  "youCanSaveUpTo12Scheduled": "You can save up to 12 scheduled tasks.",
+  "yourServerRunsReportsWhileTheApp": "Your server runs reports while the app is closed and stores its prompts and results."
+}

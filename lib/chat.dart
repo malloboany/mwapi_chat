@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'assistant_models.dart';
+import 'localization.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -49,8 +50,7 @@ class Attachment {
 
   factory Attachment.fromBytes(Uint8List bytes) => Attachment(
     bytes,
-    imageMime(bytes) ??
-        (throw const ChatError('اختر صورة JPEG أو PNG أو WebP أو GIF.')),
+    imageMime(bytes) ?? (throw ChatError(appSource.chooseAJpegPngWebpOrGif)),
   );
 }
 

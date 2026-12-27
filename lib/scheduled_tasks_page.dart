@@ -63,7 +63,9 @@ class _ScheduledTasksPageState extends State<ScheduledTasksPage> {
       await action();
     } catch (error) {
       message(
-        error is ChatError ? error.message : 'تعذّر تحديث المهام المجدولة.',
+        error is ChatError
+            ? error.message
+            : appSource.couldNotUpdateScheduledTasks,
       );
     } finally {
       if (mounted) {
@@ -90,17 +92,21 @@ class _ScheduledTasksPageState extends State<ScheduledTasksPage> {
 
   Future<void> scheduleNotifications(ScheduledTask task) async {
     if (!mounted) return;
-    final body = context.tr('حان موعد مهمة مجدولة. افتح التطبيق لمتابعتها.');
+    final strings = context.l10n;
     try {
-      await TaskNotifications.schedule(task, 'MWAPI Chat', body);
+      await TaskNotifications.schedule(
+        task,
+        strings.appTitle,
+        strings.aScheduledTaskIsDueOpenThe,
+      );
     } catch (_) {
-      message('تعذّر ضبط تذكير النظام للمهمة.');
+      message(appSource.couldNotScheduleASystemReminder);
     }
   }
 
   Future<void> enableNotifications() => change(() async {
     if (!await TaskNotifications.request()) {
-      message('اسمح بالإشعارات من إعدادات النظام.');
+      message(appSource.allowNotificationsInSystemSettings);
       return;
     }
     for (final task in await widget.store.list()) {
@@ -112,16 +118,16 @@ class _ScheduledTasksPageState extends State<ScheduledTasksPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(dialog.tr('حذف «${task.title}»؟')),
-        content: Text(dialog.tr('سيُحذف التقرير المحفوظ لهذه المهمة.')),
+        title: Text(dialog.l10n.deleteNamedItemQuestion(task.title)),
+        content: Text(dialog.l10n.theSavedReportForThisTaskWill),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
-            child: Text(dialog.tr('إلغاء')),
+            child: Text(dialog.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: Text(dialog.tr('حذف')),
+            child: Text(dialog.l10n.delete),
           ),
         ],
       ),
@@ -161,11 +167,11 @@ class _ScheduledTasksPageState extends State<ScheduledTasksPage> {
               body: report,
             ),
             icon: const Icon(Icons.bookmark_add_outlined),
-            label: Text(dialog.tr('حفظ في المفضلة')),
+            label: Text(dialog.l10n.saveToFavorites),
           ),
         TextButton(
           onPressed: () => Navigator.pop(dialog),
-          child: Text(dialog.tr('إغلاق')),
+          child: Text(dialog.l10n.close),
         ),
       ],
     ),
@@ -175,7 +181,7 @@ class _ScheduledTasksPageState extends State<ScheduledTasksPage> {
   Widget build(BuildContext context) {
     final locked = busy || widget.runner.running != null;
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('المهام المجدولة'))),
+      appBar: AppBar(title: Text(context.l10n.scheduledTasks)),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -183,11 +189,7 @@ class _ScheduledTasksPageState extends State<ScheduledTasksPage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(
-                  context.tr(
-                    'يشغّل التطبيق التقارير عند فتحه أو بقائه نشطاً. يعرض النظام التذكيرات عند السماح بالإشعارات.',
-                  ),
-                ),
+                Text(context.l10n.reportsRunWhileTheAppIsActive),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
@@ -195,7 +197,7 @@ class _ScheduledTasksPageState extends State<ScheduledTasksPage> {
                   children: [
                     OutlinedButton.icon(
                       icon: const Icon(Icons.cloud_outlined),
-                      label: Text(context.tr('تقارير الخادم')),
+                      label: Text(context.l10n.serverReports),
                       onPressed: locked
                           ? null
                           : () => Navigator.push<void>(
@@ -211,12 +213,12 @@ class _ScheduledTasksPageState extends State<ScheduledTasksPage> {
                     FilledButton.icon(
                       onPressed: locked ? null : () => edit(null),
                       icon: const Icon(Icons.add),
-                      label: Text(context.tr('مهمة جديدة')),
+                      label: Text(context.l10n.newTask),
                     ),
                     OutlinedButton.icon(
                       onPressed: locked ? null : enableNotifications,
                       icon: const Icon(Icons.notifications_outlined),
-                      label: Text(context.tr('تفعيل تذكيرات النظام')),
+                      label: Text(context.l10n.enableSystemReminders),
                     ),
                   ],
                 ),
@@ -226,11 +228,11 @@ class _ScheduledTasksPageState extends State<ScheduledTasksPage> {
                   builder: (context, snapshot) {
                     final list = snapshot.data;
                     if (snapshot.hasError) {
-                      return Text(context.tr('تعذّر تحميل المهام المجدولة.'));
+                      return Text(context.l10n.couldNotLoadScheduledTasks);
                     }
                     if (list == null) return const LinearProgressIndicator();
                     if (list.isEmpty) {
-                      return Text(context.tr('لا توجد مهام مجدولة.'));
+                      return Text(context.l10n.noScheduledTasks);
                     }
                     return Column(
                       children: [
@@ -247,9 +249,9 @@ class _ScheduledTasksPageState extends State<ScheduledTasksPage> {
                                 context.tr(task.repeat.label),
                                 task.enabled
                                     ? formatTime(context, task.next)
-                                    : context.tr('غير مفعّل'),
+                                    : context.l10n.disabled,
                                 if (widget.runner.running == task.id)
-                                  context.tr('جارٍ تشغيل المهمة…'),
+                                  context.l10n.runningTask,
                               ].join(' · '),
                             ),
                             onTap: task.lastRun != null
@@ -274,15 +276,15 @@ class _ScheduledTasksPageState extends State<ScheduledTasksPage> {
                                 if (task.target != null)
                                   PopupMenuItem(
                                     value: 'run',
-                                    child: Text(context.tr('تشغيل الآن')),
+                                    child: Text(context.l10n.runNow),
                                   ),
                                 PopupMenuItem(
                                   value: 'edit',
-                                  child: Text(context.tr('تعديل')),
+                                  child: Text(context.l10n.edit),
                                 ),
                                 PopupMenuItem(
                                   value: 'delete',
-                                  child: Text(context.tr('حذف')),
+                                  child: Text(context.l10n.delete),
                                 ),
                               ],
                             ),
@@ -361,13 +363,11 @@ class _TaskEditorState extends State<_TaskEditor> {
   void save() {
     if (title.text.trim().isEmpty ||
         (report && (prompt.text.trim().isEmpty || target == null))) {
-      setState(
-        () => error = 'أكمل اسم المهمة والبرومبت والنموذج عند إعداد تقرير.',
-      );
+      setState(() => error = appSource.enterATaskNameAndProvideA);
       return;
     }
     if (enabled && !next.isAfter(DateTime.now())) {
-      setState(() => error = 'اختر موعداً في المستقبل أو أوقف المهمة.');
+      setState(() => error = appSource.chooseAFutureTimeOrDisableThe);
       return;
     }
     Navigator.pop(
@@ -388,7 +388,9 @@ class _TaskEditorState extends State<_TaskEditor> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(
-      context.tr(widget.original == null ? 'مهمة جديدة' : 'تعديل المهمة'),
+      context.tr(
+        widget.original == null ? appSource.newTask : appSource.editTask,
+      ),
     ),
     scrollable: true,
     content: SizedBox(
@@ -401,11 +403,11 @@ class _TaskEditorState extends State<_TaskEditor> {
           TextField(
             controller: title,
             maxLength: 80,
-            decoration: InputDecoration(labelText: context.tr('اسم المهمة')),
+            decoration: InputDecoration(labelText: context.l10n.taskName),
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(context.tr('توليد تقرير بنموذج')),
+            title: Text(context.l10n.generateAReportWithAModel),
             value: report,
             onChanged: (value) => setState(() => report = value),
           ),
@@ -415,9 +417,7 @@ class _TaskEditorState extends State<_TaskEditor> {
               minLines: 2,
               maxLines: 5,
               maxLength: 12000,
-              decoration: InputDecoration(
-                labelText: context.tr('برومبت التقرير'),
-              ),
+              decoration: InputDecoration(labelText: context.l10n.reportPrompt),
             ),
             OutlinedButton(
               onPressed: () async {
@@ -431,22 +431,20 @@ class _TaskEditorState extends State<_TaskEditor> {
                   setState(() => target = selected);
                 }
               },
-              child: Text(target?.model ?? context.tr('اختيار النموذج')),
+              child: Text(target?.model ?? context.l10n.selectModel),
             ),
-            Text(
-              context.tr('يُرسل البرومبت إلى البوابة المختارة في كل تشغيل.'),
-            ),
+            Text(context.l10n.eachRunSendsThePromptToThe),
           ],
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.event_outlined),
-            title: Text(context.tr('الموعد الأول')),
+            title: Text(context.l10n.firstRun),
             subtitle: Text(formatTime(context, next)),
             onTap: pickTime,
           ),
           DropdownButtonFormField<TaskRepeat>(
             initialValue: repeat,
-            decoration: InputDecoration(labelText: context.tr('التكرار')),
+            decoration: InputDecoration(labelText: context.l10n.repeat),
             items: [
               for (final value in TaskRepeat.values)
                 DropdownMenuItem(
@@ -460,7 +458,7 @@ class _TaskEditorState extends State<_TaskEditor> {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(context.tr('مفعّلة')),
+            title: Text(context.l10n.onLabel),
             value: enabled,
             onChanged: (value) => setState(() {
               enabled = value;
@@ -480,9 +478,9 @@ class _TaskEditorState extends State<_TaskEditor> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('إلغاء')),
+        child: Text(context.l10n.cancel),
       ),
-      FilledButton(onPressed: save, child: Text(context.tr('حفظ'))),
+      FilledButton(onPressed: save, child: Text(context.l10n.save)),
     ],
   );
 }

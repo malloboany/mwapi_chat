@@ -32,10 +32,13 @@ class Artifact {
   bool get hasPreview => kind != 'code';
   bool get isPython => const {'python', 'py'}.contains(language.toLowerCase());
   String get label => switch (kind) {
-    'html' => 'صفحة تفاعلية',
-    'svg' => 'رسم SVG',
-    'markdown' => 'مستند Markdown',
-    _ => language.isEmpty ? 'ملف كود' : 'كود $language',
+    'html' => appSource.interactivePage,
+    'svg' => appSource.svgDrawing,
+    'markdown' => appSource.markdownDocument,
+    _ =>
+      language.isEmpty
+          ? appSource.codeFile
+          : appSource.codeWithLanguage((language).toString()),
   };
   String get extension => switch (kind) {
     'html' => 'html',
@@ -138,7 +141,7 @@ class _ArtifactPageState extends State<ArtifactPage> {
   }
 
   void showVersionError() => ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(context.tr('تعذّر حفظ أو تحميل إصدارات Artifact.'))),
+    SnackBar(content: Text(context.l10n.couldNotSaveOrLoadArtifactVersions)),
   );
 
   void selectVersion(ArtifactRevision revision) {
@@ -244,8 +247,7 @@ class _ArtifactPageState extends State<ArtifactPage> {
                 mounted &&
                 generation == previewGeneration) {
               setState(
-                () => previewError =
-                    'تعذّر فتح المعاينة. يمكنك عرض الكود أو تنزيل الملف.',
+                () => previewError = appSource.couldNotOpenThePreviewViewThe,
               );
             }
           },
@@ -257,7 +259,9 @@ class _ArtifactPageState extends State<ArtifactPage> {
       }
     } catch (_) {
       if (mounted && generation == previewGeneration) {
-        setState(() => previewError = 'المعاينة غير متاحة على هذا الجهاز.');
+        setState(
+          () => previewError = appSource.previewIsUnavailableOnThisDevice,
+        );
       }
     }
   }
@@ -273,13 +277,13 @@ class _ArtifactPageState extends State<ArtifactPage> {
       );
       if (mounted && file != null) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(context.tr('تم حفظ الملف.'))));
+            .showSnackBar(SnackBar(content: Text(context.l10n.fileSaved)));
       }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(context.tr('تعذّر حفظ الملف.'))));
+        ).showSnackBar(SnackBar(content: Text(context.l10n.couldNotSaveFile)));
       }
     } finally {
       if (mounted) setState(() => saving = false);
@@ -320,9 +324,7 @@ class _ArtifactPageState extends State<ArtifactPage> {
         ),
         if (artifact.isPython) ...[
           Text(
-            context.tr(
-              'يدعم تنفيذ Python المحلي الحسابات والقوائم والحلقات ضمن حدود آمنة، دون مكتبات خارجية.',
-            ),
+            context.l10n.localPythonExecutionSupportsBoundedCalculationsLists,
           ),
           FilledButton.icon(
             onPressed: executing ? null : execute,
@@ -335,7 +337,7 @@ class _ArtifactPageState extends State<ArtifactPage> {
                 : const Icon(Icons.play_arrow_rounded),
             label: Text(
               context.tr(
-                executing ? 'جارٍ تنفيذ الكود محلياً…' : 'تنفيذ الكود',
+                executing ? appSource.runningCodeLocally : appSource.runCode,
               ),
             ),
           ),
@@ -351,26 +353,25 @@ class _ArtifactPageState extends State<ArtifactPage> {
       title: Text(context.tr(artifact.label)),
       actions: [
         IconButton(
-          tooltip: context.tr('تعديل Artifact'),
+          tooltip: context.l10n.editArtifact,
           onPressed: loadingVersions || savingVersion || executing || editing
               ? null
               : () => setState(() => editing = true),
           icon: const Icon(Icons.edit_outlined),
         ),
         IconButton(
-          tooltip: context.tr('نسخ Artifact'),
+          tooltip: context.l10n.copyArtifact,
           icon: const Icon(Icons.copy_outlined),
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: artifact.code));
             if (context.mounted) {
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(context.tr('تم النسخ.'))));
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text(context.l10n.copied)));
             }
           },
         ),
         IconButton(
-          tooltip: context.tr('تنزيل الملف'),
+          tooltip: context.l10n.downloadFile,
           icon: const Icon(Icons.download_outlined),
           onPressed: saving ? null : save,
         ),
@@ -393,7 +394,7 @@ class _ArtifactPageState extends State<ArtifactPage> {
                         DropdownMenuItem(
                           value: revision.number,
                           child: Text(
-                            '${context.tr('الإصدار')} ${revision.number}',
+                            '${context.l10n.version} ${revision.number}',
                           ),
                         ),
                     ],
@@ -420,20 +421,20 @@ class _ArtifactPageState extends State<ArtifactPage> {
                               (item) => item.number == selected,
                             ),
                           ),
-                    child: Text(context.tr('إلغاء')),
+                    child: Text(context.l10n.cancel),
                   ),
                   FilledButton(
                     onPressed: savingVersion
                         ? null
                         : () => saveVersion(editor.text),
-                    child: Text(context.tr('حفظ إصدار')),
+                    child: Text(context.l10n.saveVersion),
                   ),
                 ] else if (selected != revisions.last.number)
                   TextButton(
                     onPressed: savingVersion || executing
                         ? null
                         : () => saveVersion(artifact.code),
-                    child: Text(context.tr('استعادة الإصدار')),
+                    child: Text(context.l10n.restoreVersion),
                   ),
               ],
             ),
@@ -445,12 +446,12 @@ class _ArtifactPageState extends State<ArtifactPage> {
                 segments: [
                   ButtonSegment(
                     value: true,
-                    label: Text(context.tr('معاينة')),
+                    label: Text(context.l10n.preview),
                     icon: Icon(Icons.visibility_outlined),
                   ),
                   ButtonSegment(
                     value: false,
-                    label: Text(context.tr('الكود')),
+                    label: Text(context.l10n.code),
                     icon: Icon(Icons.code),
                   ),
                 ],

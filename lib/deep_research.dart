@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'chat.dart';
 import 'web_tools.dart';
+import 'localization.dart';
 
 class ResearchEvidence {
   const ResearchEvidence(
@@ -44,7 +45,7 @@ Question: ${jsonEncode(question)}''';
     final start = response.indexOf('[');
     final end = response.lastIndexOf(']');
     if (start < 0 || end <= start) {
-      throw const ChatError('تعذّر إعداد خطة البحث. حاول صياغة السؤال بوضوح.');
+      throw ChatError(appSource.couldNotPlanTheResearchTryA);
     }
     try {
       final list = jsonDecode(response.substring(start, end + 1));
@@ -60,7 +61,7 @@ Question: ${jsonEncode(question)}''';
       if (queries.length < 2) throw const FormatException();
       return queries.toList();
     } catch (_) {
-      throw const ChatError('لم تُرجع الخدمة خطة بحث متعددة المحاور صالحة.');
+      throw ChatError(appSource.theServiceDidNotReturnAValid);
     }
   }
 
@@ -78,7 +79,7 @@ Question: ${jsonEncode(question)}''';
 
     if (abort != null) await Future<void>.value();
     checkCancelled();
-    onStatus?.call('جارٍ البحث المتعمّق عن ${queries.length} محاور…');
+    onStatus?.call(appSource.researchingTopics((queries.length).toString()));
     final results = await Future.wait([
       for (final query in queries)
         webTools.run('web_search', {'query': query}, abort: abort),
@@ -124,7 +125,11 @@ Question: ${jsonEncode(question)}''';
     final pages = <Json>[];
     for (var offset = 0; offset < queue.length; offset += 3) {
       onStatus?.call(
-        'جارٍ قراءة المصادر ${offset + 1}–${math.min(offset + 3, queue.length)} من ${queue.length}…',
+        appSource.readingSourcesOf(
+          (offset + 1).toString(),
+          (math.min(offset + 3, queue.length)).toString(),
+          (queue.length).toString(),
+        ),
       );
       final batch = await Future.wait([
         for (final url in queue.skip(offset).take(3))

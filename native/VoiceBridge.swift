@@ -79,7 +79,7 @@ final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Senda
       let args = call.arguments as? [String: Any] ?? [:]
       switch call.method {
       case "listen":
-        guard let id = args["id"] as? Int else { result(FlutterError(code: "voice", message: "طلب الصوت غير صالح.", details: nil)); return }
+        guard let id = args["id"] as? Int else { result(FlutterError(code: "voice", message: "voice.invalidVoiceRequest", details: nil)); return }
         self.listen(id: id, language: args["language"] as? String ?? "ar-SY", result: result)
       case "stopListening": self.finishAudio(); result(nil)
       case "cancelListening": self.cancelListening(); result(nil)
@@ -171,13 +171,13 @@ final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Senda
       DispatchQueue.main.async {
         guard let self, self.activeId == id else { return }
         guard status == .authorized else {
-          self.failStart(message: "اسمح للتطبيق باستخدام التعرف على الكلام.")
+          self.failStart(message: "voice.allowTheAppToUseSpeechRecognition")
           return
         }
         AVCaptureDevice.requestAccess(for: .audio) { [weak self] allowed in
           DispatchQueue.main.async {
             guard let self, self.activeId == id else { return }
-            guard allowed else { self.failStart(message: "اسمح للتطبيق باستخدام الميكروفون."); return }
+            guard allowed else { self.failStart(message: "voice.allowTheAppToUseTheMicrophone"); return }
             self.startRecognition(id: id, language: language)
           }
         }
@@ -196,7 +196,7 @@ final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Senda
     let fallback = language.hasPrefix("ar") ? "ar-SA" : "en-US"
     let candidates = [language, fallback]
     guard let recognizer = candidates.compactMap({ SFSpeechRecognizer(locale: Locale(identifier: $0)) }).first(where: { $0.isAvailable }) else {
-      failStart(message: "التعرف على الكلام غير متاح لهذه اللغة."); return
+      failStart(message: "voice.speechRecognitionIsUnavailableForThisLanguage"); return
     }
     self.recognizer = recognizer
     do {
@@ -211,7 +211,7 @@ final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Senda
       let input = engine.inputNode
       let format = input.outputFormat(forBus: 0)
       guard format.sampleRate > 0, format.channelCount > 0 else {
-        failStart(message: "الميكروفون غير متاح."); return
+        failStart(message: "voice.microphoneUnavailable"); return
       }
       input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in request.append(buffer) }
       tapInstalled = true
@@ -228,13 +228,13 @@ final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Senda
             } else { self.channel.invokeMethod("partial", arguments: ["id": id, "text": text]) }
           } else if error != nil {
             self.cancelListening()
-            self.channel.invokeMethod("speechError", arguments: ["id": id, "message": "تعذّر التعرف على الكلام. تحقق من الاتصال وإعدادات اللغة."])
+            self.channel.invokeMethod("speechError", arguments: ["id": id, "message": "voice.couldNotRecogniseSpeechCheckConnectionAnd"])
           }
         }
       }
       pendingListen?(true)
       pendingListen = nil
-    } catch { failStart(message: "تعذّر تشغيل الميكروفون.") }
+    } catch { failStart(message: "voice.couldNotStartTheMicrophone") }
   }
 
   private func finishAudio() {
@@ -261,13 +261,13 @@ final class VoiceBridge: NSObject, AVSpeechSynthesizerDelegate, @unchecked Senda
     stopSpeaking()
     if text.isEmpty { result(true); return }
     guard let voice = AVSpeechSynthesisVoice(language: language) ?? AVSpeechSynthesisVoice(language: language.hasPrefix("ar") ? "ar-SA" : "en-US") else {
-      result(FlutterError(code: "language", message: "الصوت لهذه اللغة غير متاح.", details: nil)); return
+      result(FlutterError(code: "language", message: "voice.voiceIsUnavailableForThisLanguage", details: nil)); return
     }
     #if os(iOS)
     do {
       try AVAudioSession.sharedInstance().setCategory(.playback)
       try AVAudioSession.sharedInstance().setActive(true)
-    } catch { result(FlutterError(code: "audio", message: "تعذّر تشغيل الصوت.", details: nil)); return }
+    } catch { result(FlutterError(code: "audio", message: "voice.couldNotPlayAudio", details: nil)); return }
     #endif
     let utterance = AVSpeechUtterance(string: text)
     utterance.voice = voice

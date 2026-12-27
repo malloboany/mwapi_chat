@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import 'localization.dart';
+
 /// Native speech recognition and text-to-speech, independent of model support.
 class VoiceService {
   VoiceService({required this.onText, required this.onError}) {
@@ -11,6 +13,42 @@ class VoiceService {
   final void Function(String text, bool complete) onText;
   final void Function(String message) onError;
   static const _channel = MethodChannel('mwapi/voice');
+
+  /// Resolve message identifiers from Android and Apple speech services.
+  static String errorMessage(String? message) => switch (message) {
+    'voice.allowMicrophoneAccess' => appSource.allowMicrophoneAccess,
+    'voice.allowTheAppToUseSpeechRecognition' =>
+      appSource.allowTheAppToUseSpeechRecognition,
+    'voice.allowTheAppToUseTheMicrophone' =>
+      appSource.allowTheAppToUseTheMicrophone,
+    'voice.couldNotConnectToSpeechRecognition' =>
+      appSource.couldNotConnectToSpeechRecognition,
+    'voice.couldNotPlayAudio' => appSource.couldNotPlayAudio,
+    'voice.couldNotReadTheReplyAloud' => appSource.couldNotReadTheReplyAloud,
+    'voice.couldNotRecogniseSpeechCheckConnectionAnd' =>
+      appSource.couldNotRecogniseSpeechCheckConnectionAnd,
+    'voice.couldNotRecogniseSpeechCheckLanguageAnd' =>
+      appSource.couldNotRecogniseSpeechCheckLanguageAnd,
+    'voice.couldNotStartTheMicrophone' => appSource.couldNotStartTheMicrophone,
+    'voice.invalidVoiceRequest' => appSource.invalidVoiceRequest,
+    'voice.microphoneUnavailable' => appSource.microphoneUnavailable,
+    'voice.noClearSpeechDetectedTryAgain' =>
+      appSource.noClearSpeechDetectedTryAgain,
+    'voice.speechRecognitionIsUnavailableForThisLanguage' =>
+      appSource.speechRecognitionIsUnavailableForThisLanguage,
+    'voice.speechRecognitionIsUnavailableOnThisDevice' =>
+      appSource.speechRecognitionIsUnavailableOnThisDevice,
+    'voice.textToSpeechIsUnavailableOnThis' =>
+      appSource.textToSpeechIsUnavailableOnThis,
+    'voice.theCurrentSpeechEngineDoesNotSupport' =>
+      appSource.theCurrentSpeechEngineDoesNotSupport,
+    'voice.voiceDataForThisLanguageIsNot' =>
+      appSource.voiceDataForThisLanguageIsNot,
+    'voice.voiceIsUnavailableForThisLanguage' =>
+      appSource.voiceIsUnavailableForThisLanguage,
+    null => appSource.couldNotRecogniseSpeech,
+    final value => value,
+  };
 
   static Future<bool> openTtsSettings() async =>
       await _channel.invokeMethod<bool>('openTtsSettings') ?? false;
@@ -31,7 +69,7 @@ class VoiceService {
       case 'final':
         onText(args['text'] as String? ?? '', true);
       case 'speechError':
-        onError(args['message'] as String? ?? 'تعذّر التعرف على الكلام.');
+        onError(errorMessage(args['message'] as String?));
     }
   }
 

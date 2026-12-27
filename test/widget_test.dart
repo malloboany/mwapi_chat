@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mwapi_chat/account.dart';
 import 'package:mwapi_chat/advanced_models.dart';
+import 'package:mwapi_chat/app_language.dart';
 import 'package:mwapi_chat/assistant_models.dart';
 import 'package:mwapi_chat/prompt_library.dart';
 import 'package:mwapi_chat/artifacts.dart';
@@ -301,8 +302,11 @@ class KeyHostState extends State<KeyHost> {
     save: (next) async => setState(() => preferences = next),
     child: MaterialApp(
       locale: preferences.locale,
-      supportedLocales: const [Locale('ar'), Locale('en')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: AppLanguage.locales,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       theme: Brand.theme(widget.dark ? Brightness.dark : Brightness.light),
       home: Conversation(
         keys: ring,
@@ -1470,12 +1474,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('MWAPI'), findsOneWidget);
       expect(find.byType(BrandLogo), findsWidgets);
-      expect(find.text('By '), findsOneWidget);
+      expect(find.text('بواسطة m.alloboany'), findsOneWidget);
       expect(find.text('رقم النسخة 1.2.3 (45)'), findsOneWidget);
       expect(find.text('الذاكرة'), findsNothing);
       expect(find.text('المفاتيح'), findsNothing);
       expect(find.text('إعدادات البوابات'), findsNothing);
-      await tester.tap(find.text('m.alloboany'));
+      await tester.tap(find.text('بواسطة m.alloboany'));
       await tester.pumpAndSettle();
     }
     expect(launched, [
@@ -2248,6 +2252,32 @@ void main() {
     );
   });
 
+  test(
+    'interface locales survive saved preferences and render placeholders',
+    () {
+      final settings = {
+        AppLanguage.arabic: 'الإعدادات',
+        AppLanguage.english: 'Settings',
+        AppLanguage.spanish: 'Configuración',
+        AppLanguage.portuguese: 'Configurações',
+        AppLanguage.french: 'Paramètres',
+        AppLanguage.indonesian: 'Pengaturan',
+        AppLanguage.hindi: 'सेटिंग',
+        AppLanguage.chinese: '设置',
+      };
+      for (final entry in settings.entries) {
+        final language = entry.key;
+        final stored = AppPreferences(language: language.tag).encode();
+        final restored = AppPreferences.decode(stored);
+        expect(restored.locale, language.locale);
+        final strings = lookupAppLocalizations(restored.locale);
+        expect(strings.settings, entry.value);
+        expect(strings.newChatIn('Atlas'), contains('Atlas'));
+      }
+      expect(translate('مراجع الملفات (4)', 'zh-Hans'), '文件引用（4）');
+    },
+  );
+
   testWidgets(
     'settings switches locale, shows version and opens usage and voice',
     (tester) async {
@@ -2315,7 +2345,7 @@ void main() {
       expect(voiceCalls, contains('openTtsSettings'));
 
       await tester.scrollUntilVisible(find.text('Version 1.4.0 (6)'), 150);
-      expect(find.text('m.alloboany'), findsOneWidget);
+      expect(find.text('By m.alloboany'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('New chat'), findsOneWidget);

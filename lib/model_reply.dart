@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'chat.dart';
+import 'localization.dart';
 
 class ToolCall {
   const ToolCall(this.id, this.name, this.arguments);
@@ -213,7 +214,7 @@ class ModelReply {
 
   static void _checkError(Json data) {
     if (data['type'] == 'error' || data['error'] != null) {
-      throw const ChatError('أوقفت الخدمة الرد بسبب خطأ أثناء المعالجة.');
+      throw ChatError(appSource.theServiceStoppedRespondingDueToA);
     }
   }
 }

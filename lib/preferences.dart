@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 
+import 'app_language.dart';
+
 /// Interface language and independent speech preferences, saved on the device.
 class AppPreferences {
   const AppPreferences({
@@ -14,7 +16,7 @@ class AppPreferences {
   final String dictationLanguage;
   final String readingLanguage;
 
-  Locale get locale => Locale(language);
+  Locale get locale => AppLanguage.fromTag(language).locale;
 
   AppPreferences copyWith({
     String? language,
@@ -38,7 +40,7 @@ class AppPreferences {
       final data = jsonDecode(raw);
       if (data is Map) {
         return AppPreferences(
-          language: data['language'] == 'en' ? 'en' : 'ar',
+          language: AppLanguage.fromTag(data['language']).tag,
           dictationLanguage: data['dictationLanguage'] == 'en-US'
               ? 'en-US'
               : 'ar-SY',

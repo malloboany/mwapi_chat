@@ -88,7 +88,7 @@ class _MarkdownViewState extends State<MarkdownView> {
     if (uri == null ||
         !const {'http', 'https', 'mailto'}.contains(uri.scheme.toLowerCase())) {
       messenger?.showSnackBar(
-        SnackBar(content: Text(context.tr('لا يمكن فتح هذا الرابط.'))),
+        SnackBar(content: Text(context.l10n.thisLinkCannotBeOpened)),
       );
       return;
     }
@@ -100,7 +100,7 @@ class _MarkdownViewState extends State<MarkdownView> {
     }
     if (!opened && mounted) {
       messenger?.showSnackBar(
-        SnackBar(content: Text(context.tr('تعذّر فتح الرابط.'))),
+        SnackBar(content: Text(context.l10n.couldNotOpenTheLink)),
       );
     }
   }
@@ -360,7 +360,9 @@ class _Builder {
             style: base.copyWith(fontWeight: FontWeight.w600),
           ),
           subtitle: Text(
-            context.tr('معاينة · ${artifact.extension.toUpperCase()}'),
+            context.l10n.previewForFormat(
+              (artifact.extension.toUpperCase()).toString(),
+            ),
           ),
           trailing: const Icon(Icons.open_in_new_rounded),
           onTap: openArtifact,
@@ -384,7 +386,7 @@ class _Builder {
                 children: [
                   Expanded(
                     child: Text(
-                      language.isEmpty ? 'code' : language,
+                      language.isEmpty ? context.l10n.code : language,
                       style: base.copyWith(
                         fontSize: (base.fontSize ?? 14) * 0.8,
                         color: colors.onSurfaceVariant,
@@ -393,7 +395,7 @@ class _Builder {
                   ),
                   if (artifacts && artifact.isPython)
                     IconButton(
-                      tooltip: context.tr('تنفيذ الكود'),
+                      tooltip: context.l10n.runCode,
                       icon: const Icon(Icons.play_arrow_rounded, size: 20),
                       onPressed: () => Navigator.push(
                         context,
@@ -408,11 +410,11 @@ class _Builder {
                     ),
                   if (artifacts)
                     IconButton(
-                      tooltip: context.tr('فتح Artifact'),
+                      tooltip: context.l10n.openArtifact,
                       icon: const Icon(Icons.open_in_new_rounded, size: 19),
                       onPressed: openArtifact,
                     ),
-                  CopyButton(text, tooltip: context.tr('نسخ الكود')),
+                  CopyButton(text, tooltip: context.l10n.copyCode),
                 ],
               ),
             ),
@@ -551,7 +553,7 @@ class _Builder {
         if (node.tag == 'img') {
           final alt = node.attributes['alt'] ?? '';
           yield TextSpan(
-            text: alt.isEmpty ? context.tr('صورة') : alt,
+            text: alt.isEmpty ? context.l10n.image : alt,
             style: linkStyle,
             recognizer: recognizer,
           );
@@ -573,9 +575,9 @@ class _Builder {
 
 /// Copies [text] and shows a check mark for two seconds.
 class CopyButton extends StatefulWidget {
-  const CopyButton(this.text, {super.key, this.tooltip = 'نسخ'});
+  const CopyButton(this.text, {super.key, this.tooltip});
   final String text;
-  final String tooltip;
+  final String? tooltip;
 
   @override
   State<CopyButton> createState() => _CopyButtonState();
@@ -603,7 +605,9 @@ class _CopyButtonState extends State<CopyButton> {
 
   @override
   Widget build(BuildContext context) => IconButton(
-    tooltip: context.tr(copied ? 'تم النسخ' : widget.tooltip),
+    tooltip: copied
+        ? context.l10n.copied2
+        : context.tr(widget.tooltip ?? context.l10n.copy),
     visualDensity: VisualDensity.compact,
     iconSize: 18,
     onPressed: copy,

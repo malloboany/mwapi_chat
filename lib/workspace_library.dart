@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:sqflite/sqflite.dart';
 
 import 'chat.dart';
+import 'localization.dart';
 
 class LibraryItem {
   const LibraryItem({
@@ -90,7 +91,7 @@ class WorkspaceLibrary {
         utf8.encode(body).length > 512 * 1024 ||
         tags.length > 12 ||
         tags.any((tag) => tag.length > 40)) {
-      throw const ChatError('يتجاوز العنصر حدود الحفظ.');
+      throw ChatError(appSource.theItemExceedsTheStorageLimits);
     }
     await db.transaction((tx) async {
       if (threadId != null) {
@@ -100,7 +101,7 @@ class WorkspaceLibrary {
           where: turnId == null ? 'id = ?' : 'id = ? AND chat = ?',
           whereArgs: turnId == null ? [threadId] : [turnId, threadId],
         );
-        if (matches.isEmpty) throw const ChatError('المحادثة غير متاحة.');
+        if (matches.isEmpty) throw ChatError(appSource.conversationUnavailable);
       }
       final existing = kind == 'favorite' && threadId != null
           ? (await _linked(tx, threadId, turnId))?.id

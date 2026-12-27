@@ -21,6 +21,7 @@ import 'pdf_text.dart';
 import 'productivity_tools.dart';
 import 'web_tools.dart';
 import 'workspace.dart';
+import 'localization.dart';
 
 /// Whether [key] can be an API key: printable ASCII only. HTTP clients
 /// refuse anything else in a header, such as an Arabic letter typed by
@@ -94,10 +95,7 @@ class Mwapi {
 
   void _validateKey() {
     if (!isValidKey(key)) {
-      throw const ChatError(
-        'في مفتاح API الحالي أحرف لا تكون في المفاتيح، مثل حرف عربي. '
-        'احذفه من «المفاتيح» وأضفه من جديد.',
-      );
+      throw ChatError(appSource.theCurrentApiKeyContainsInvalidCharacters);
     }
   }
 
@@ -120,15 +118,13 @@ class Mwapi {
     } on http.RequestAbortedException {
       rethrow;
     } on TimeoutException {
-      throw const ChatError(
-        'انتهت مهلة الاتصال. قد يكون الطلب وصل إلى الخدمة.',
-      );
+      throw ChatError(appSource.connectionTimedOutTheRequestMayHave);
     } on SocketException {
-      throw const ChatError('تعذّر الاتصال. تحقق من الإنترنت.');
+      throw ChatError(appSource.couldNotConnectCheckYourInternetConnection);
     } on http.ClientException {
-      throw const ChatError('انقطع الاتصال بالخدمة.');
+      throw ChatError(appSource.connectionToTheServiceWasInterrupted);
     } on FormatException {
-      throw const ChatError('تعذّر تجهيز الطلب. تحقق من مفتاح API.');
+      throw ChatError(appSource.couldNotPrepareTheRequestCheckYour);
     }
   }
 
@@ -152,14 +148,14 @@ class Mwapi {
       name: 'MWAPI',
     );
     final label = switch (response.statusCode) {
-      401 => 'لم تقبل الخدمة بيانات الاعتماد.',
-      403 when challenge => 'رفضت طبقة الحماية الطلب وأرسلت صفحة تحقق.',
-      403 => 'رفضت الخدمة الوصول إلى هذا المسار.',
-      402 => 'الرصيد المتاح غير كافٍ.',
-      413 => 'حجم المحادثة كبير. جرّب صورة أصغر أو افتح محادثة جديدة.',
-      429 => 'بلغت حد الاستخدام. حاول لاحقاً.',
-      400 || 404 => 'تحقق من توفر النموذج ودعمه للطلب.',
-      _ => 'تعذّر إكمال الطلب لدى الخدمة.',
+      401 => appSource.theServiceRejectedTheCredentials,
+      403 when challenge => appSource.theSecurityLayerRejectedTheRequestAnd,
+      403 => appSource.theServiceDeniedAccessToThisEndpoint,
+      402 => appSource.insufficientAvailableBalance,
+      413 => appSource.conversationIsTooLargeTryASmaller,
+      429 => appSource.usageLimitReachedTryAgainLater,
+      400 || 404 => appSource.checkThatTheModelIsAvailableAnd,
+      _ => appSource.theServiceCouldNotCompleteTheRequest,
     };
     // Show the provider's explanation in the app. Keep response content
     // and credentials out of Logcat, even when the provider echoes input.
@@ -221,20 +217,18 @@ class Mwapi {
     } on http.RequestAbortedException {
       rethrow;
     } on TimeoutException {
-      throw const ChatError(
-        'انتهت مهلة الاتصال. قد يكون الطلب وصل إلى الخدمة.',
-      );
+      throw ChatError(appSource.connectionTimedOutTheRequestMayHave);
     } on http.ClientException {
-      throw const ChatError('انقطع الاتصال بالخدمة.');
+      throw ChatError(appSource.connectionToTheServiceWasInterrupted);
     } on FormatException {
       // Reported below.
     }
-    throw const ChatError('وصل رد غير متوقع من الخدمة.');
+    throw ChatError(appSource.theServiceReturnedAnUnexpectedResponse);
   }
 
   Future<List<String>> models() async {
     final data = (await _request('/v1/models'))['data'];
-    if (data is! List) throw const ChatError('تعذّر قراءة قائمة النماذج.');
+    if (data is! List) throw ChatError(appSource.couldNotReadTheModelList);
     _contextLimits.clear();
     final ids = <String>{};
     for (final entry in data.whereType<Json>()) {
@@ -273,7 +267,7 @@ class Mwapi {
     Future<void>? abort,
     void Function(String)? onStatus,
   }) => recognizeAttachment(file, (image, page, total) async {
-    onStatus?.call('جارٍ استخراج النص من الصفحة $page…');
+    onStatus?.call(appSource.extractingTextFromPage((page).toString()));
     final response = await reply(
       model,
       [
@@ -296,7 +290,7 @@ class Mwapi {
       abort: abort,
     );
     if (response.text.trim().isEmpty) {
-      throw const ChatError('لم يتم العثور على نص قابل للقراءة.');
+      throw ChatError(appSource.noReadableTextWasFound);
     }
     return response.text;
   });
@@ -316,9 +310,9 @@ class Mwapi {
     Turn? plan;
     if (webMode == WebMode.research) {
       if (turns.last.text.trim().isEmpty) {
-        throw const ChatError('اكتب سؤالاً أو موضوعاً للبحث المتعمّق.');
+        throw ChatError(appSource.enterAQuestionOrTopicForDeep);
       }
-      onStatus?.call('جارٍ إعداد خطة البحث المتعمّق…');
+      onStatus?.call(appSource.planningDeepResearch);
       final engine = DeepResearch(webTools, isPrivate: _privateWebQuery);
       plan = await reply(
         model,
@@ -339,7 +333,9 @@ class Mwapi {
         onStatus: onStatus,
       );
       onStatus?.call(
-        'جارٍ إعداد التقرير من ${research.pages.length} صفحات مقروءة…',
+        appSource.writingReportFromReviewedPages(
+          (research.pages.length).toString(),
+        ),
       );
     }
     final answer = await _routeReply(
@@ -504,12 +500,12 @@ class Mwapi {
     final pdfs = <Attachment, PdfText>{};
     for (final file in localFiles.where((file) => file.isPdf)) {
       checkCancelled();
-      onStatus?.call('جارٍ استخراج النص من ملفات PDF…');
+      onStatus?.call(appSource.extractingPdfText);
       final pdf = await extractPdfText(file);
       if (pdf != null) pdfs[file] = pdf;
     }
     if (localFiles.any((file) => file.isText) || pdfs.isNotEmpty) {
-      onStatus?.call('جارٍ استرجاع المقاطع وتحليل الملفات محلياً…');
+      onStatus?.call(appSource.retrievingExcerptsAndAnalysingFilesLocally);
     }
     final includePdfVisuals = RegExp(
       r'\b(image|picture|diagram|chart|figure|layout|scan|visual)\b|صورة|صور|رسم|مخطط|شكل|تصميم|تخطيط|مسح ضوئي',
@@ -594,19 +590,30 @@ class Mwapi {
     Turn collectedReply(String text, {String? problem}) {
       final notices = [
         ...memoryNotices,
-        if (incompleteContext) 'تم إرسال سياق مختصر من المحادثة. يمكنك الرجوع إلى الرسائل الأصلية في السجل.',
+        if (incompleteContext) appSource.someEarlierContextCouldNotBeIncluded,
         if (research != null)
-          'بحث متعمّق: ${research.queries.length} محاور، ${research.pages.length} صفحات مقروءة${research.failures > 0 ? '، ${research.failures} عمليات تعذّرت' : ''}.',
+          research.failures > 0
+              ? appSource.deepResearchWithFailures(
+                  research.queries.length.toString(),
+                  research.pages.length.toString(),
+                  research.failures.toString(),
+                )
+              : appSource.deepResearchTopicsPagesReviewed(
+                  research.queries.length.toString(),
+                  research.pages.length.toString(),
+                ),
         if (knowledge.used.isNotEmpty)
-          'تم استخدام ${knowledge.used.length} مراجع من الملفات المحلية.',
+          appSource.usedReferencesFromLocalFiles(
+            (knowledge.used.length).toString(),
+          ),
         if (failed)
           (sources.isEmpty
-              ? ['تعذّر التحقق عبر الإنترنت.', ?searchFailure].join('\n')
-              : 'تعذّر الوصول إلى بعض نتائج البحث.')
+              ? [appSource.couldNotVerifyOnline, ?searchFailure].join('\n')
+              : appSource.someSearchResultsCouldNotBeAccessed)
         else if (webEnabled && !useTools && sources.isEmpty)
-          'البحث التلقائي غير مدعوم لهذا النموذج. يمكنك اختيار البحث دائماً.',
+          appSource.thisModelDoesNotSupportAutomaticSearch,
         if (problem != null) ...[
-          'تم الاحتفاظ بنتائج الأدوات المحلية رغم تعذّر إكمال رد النموذج.',
+          appSource.localToolResultsWereRetainedBecauseThe,
           problem,
         ],
       ];
@@ -686,7 +693,7 @@ class Mwapi {
     }
 
     Future<String?> summarize(String prompt) async {
-      onStatus?.call('جارٍ تلخيص سياق المحادثة…');
+      onStatus?.call(appSource.summarizingTheConversation);
       try {
         final result = await _chat(
           model,
@@ -749,7 +756,7 @@ class Mwapi {
       calls++;
       context.onToolExecution?.call();
       if (context.mcp?.contains(name) == true) {
-        onStatus?.call('جارٍ استدعاء أداة MCP…');
+        onStatus?.call(appSource.callingMcpTool);
         final result = await context.mcp!.run(name, args);
         checkCancelled();
         return result;
@@ -759,7 +766,9 @@ class Mwapi {
           return ToolResult.error('Productivity tools are disabled.');
         }
         onStatus?.call(
-          name == 'run_code' ? 'جارٍ تنفيذ الكود محلياً…' : 'جارٍ إنشاء الملف…',
+          name == 'run_code'
+              ? appSource.runningCodeLocally
+              : appSource.creatingTheFile,
         );
         final response = await productivity.run(name, args);
         checkCancelled();
@@ -768,8 +777,8 @@ class Mwapi {
       if (name == 'search_files' || name == 'analyze_table') {
         onStatus?.call(
           name == 'search_files'
-              ? 'جارٍ استرجاع مقاطع من الملفات…'
-              : 'جارٍ حساب نتائج تحليل البيانات…',
+              ? appSource.retrievingFileExcerpts
+              : appSource.calculatingDataAnalysisResults,
         );
         return knowledge.run(name, args);
       }
@@ -790,7 +799,7 @@ class Mwapi {
               return ToolResult.error('Invalid or private memory.');
             }
             final entry = await context.remember!(text);
-            memoryNotices.add('تم تحديث الذاكرة.');
+            memoryNotices.add(appSource.memoryUpdated);
             return ToolResult({'saved': entry.toJson()});
           }
           final id = args['id'];
@@ -807,7 +816,7 @@ class Mwapi {
             return ToolResult.error('Unknown memory ID.');
           }
           final removed = await context.forget!(id);
-          if (removed) memoryNotices.add('تم حذف معلومة من الذاكرة.');
+          if (removed) memoryNotices.add(appSource.memoryEntryDeleted);
           return ToolResult({'removed': removed});
         } on ChatError catch (error) {
           return ToolResult.error(error.message);
@@ -818,8 +827,8 @@ class Mwapi {
       if (!webEnabled) return ToolResult.error('Web access is disabled.');
       onStatus?.call(
         name == 'web_search'
-            ? 'جارٍ البحث في الإنترنت…'
-            : 'جارٍ قراءة صفحة ويب…',
+            ? appSource.searchingTheWeb
+            : appSource.readingAWebPage,
       );
       // The MWAPI credential must never be sent to a public search or website.
       if (_privateWebQuery(jsonEncode(args))) {
@@ -944,7 +953,7 @@ class Mwapi {
         }
         preparedContext = true;
       }
-      onStatus?.call('جارٍ الاتصال بخدمة النموذج…');
+      onStatus?.call(appSource.connectingToTheModel);
       final hasInstructions = instructions.isNotEmpty;
       final useSystem = !_noSystem.contains(capability);
       if (!useSystem &&
@@ -1014,7 +1023,7 @@ class Mwapi {
           receivedText = true;
           phase = 'text';
           trace('first text received');
-          onStatus?.call('جارٍ استقبال الرد…');
+          onStatus?.call(appSource.receivingReply);
         }
         onText?.call(text);
       });
@@ -1033,7 +1042,7 @@ class Mwapi {
         final isSse = mime.contains('text/event-stream');
         phase = isSse ? 'sse' : 'body';
         trace('HTTP ${response.statusCode} format=${isSse ? 'sse' : 'body'}');
-        onStatus?.call('تم الاتصال، بانتظار الرد…');
+        onStatus?.call(appSource.connectedWaitingForReply);
         if (isSse) {
           final streamEvents =
               sseData(response.stream.timeout(const Duration(minutes: 3)))
@@ -1044,7 +1053,9 @@ class Mwapi {
                     try {
                       return jsonDecode(data);
                     } on FormatException {
-                      throw const ChatError('وصل جزء غير صالح من بث الرد.');
+                      throw ChatError(
+                        appSource.receivedAnInvalidPartOfTheResponse,
+                      );
                     }
                   })
                   .where((data) {
@@ -1069,13 +1080,15 @@ class Mwapi {
               if (delta is Json && delta['type'] == 'thinking_delta') {
                 if (++thinking == 1 && !receivedText) {
                   phase = 'thinking';
-                  onStatus?.call('النموذج يفكّر…');
+                  onStatus?.call(appSource.modelIsThinking);
                 }
               }
               result.event(data);
             }
           }
-          if (!result.done) throw const ChatError('انقطع بث الرد قبل اكتماله.');
+          if (!result.done) {
+            throw ChatError(appSource.responseStreamEndedBeforeCompletion);
+          }
         } else {
           result.json(await _readJson(response, const Duration(minutes: 3)));
         }
@@ -1091,8 +1104,8 @@ class Mwapi {
           'timeout phase=$phase events=$events chars=${result.text.length}',
         );
         final message = phase == 'sse' && events == pings
-            ? 'لم ترسل الخدمة أي محتوى للرد خلال المهلة. يمكنك إعادة الطلب بدون بث.'
-            : 'انتهت مهلة انتظار الرد.';
+            ? appSource.noResponseContentWasReceivedBeforeThe
+            : appSource.timedOutWaitingForTheReply;
         if (getProductivityResults()) {
           return collectedReply(result.text, problem: message);
         }
@@ -1105,10 +1118,10 @@ class Mwapi {
         if (getProductivityResults()) {
           return collectedReply(
             result.text,
-            problem: 'انقطع الاتصال أثناء بث الرد.',
+            problem: appSource.connectionInterruptedWhileStreamingTheReply,
           );
         }
-        throw const ChatError('انقطع الاتصال أثناء بث الرد.');
+        throw ChatError(appSource.connectionInterruptedWhileStreamingTheReply);
       } on ChatError catch (e) {
         trace(
           'request failed phase=$phase status=${e.status ?? 'unknown'} '
@@ -1130,7 +1143,7 @@ class Mwapi {
             continue;
           }
           throw ChatError(
-            'حجم السياق المتبقي أكبر من حد النموذج. جرّب تقصير الرسالة أو إرفاق ملف أصغر.',
+            appSource.theRemainingContextExceedsTheModelLimit,
             status: e.status,
             reason: e.reason,
           );
@@ -1199,7 +1212,7 @@ class Mwapi {
       }
       final requests = result.tools;
       if (summaryMode && const {'length', 'max_tokens'}.contains(result.stop)) {
-        throw const ChatError('توقّف النموذج قبل إكمال الخلاصة.');
+        throw ChatError(appSource.theModelStoppedBeforeFinishingTheSummary);
       }
       if (requests.isEmpty) {
         if (forced && offerTools && round == 0) {
@@ -1221,7 +1234,7 @@ class Mwapi {
         if (replyText.trim().isEmpty &&
             productivity.files.isEmpty &&
             productivity.runs.isEmpty) {
-          throw const ChatError('لم تُرجع الخدمة رداً نصياً.');
+          throw ChatError(appSource.theServiceReturnedNoTextReply);
         }
         return collectedReply(replyText);
       }
@@ -1237,10 +1250,10 @@ class Mwapi {
         if (getProductivityResults()) {
           return collectedReply(
             result.text,
-            problem: 'تعذّر إكمال استدعاء أدوات النموذج.',
+            problem: appSource.couldNotCompleteModelToolCalls,
           );
         }
-        throw const ChatError('تعذّر إكمال استدعاء أدوات النموذج.');
+        throw ChatError(appSource.couldNotCompleteModelToolCalls);
       }
       onText?.call('');
       messages.add(result.assistantMessage);
@@ -1268,10 +1281,10 @@ class Mwapi {
     if (getProductivityResults()) {
       return collectedReply(
         '',
-        problem: 'بلغ البحث الحد الأقصى لخطوات الأدوات.',
+        problem: appSource.searchReachedTheMaximumToolSteps,
       );
     }
-    throw const ChatError('بلغ البحث الحد الأقصى لخطوات الأدوات.');
+    throw ChatError(appSource.searchReachedTheMaximumToolSteps);
   }
 
   /// Generates an image or edits an explicit reference through the saved gateway.
@@ -1283,10 +1296,10 @@ class Mwapi {
   }) async {
     const timeout = Duration(minutes: 5);
     if (prompt.trim().isEmpty) {
-      throw const ChatError('اكتب وصفاً للصورة أو التعديل.');
+      throw ChatError(appSource.describeTheImageOrEdit);
     }
     if (gateway.protocol == GatewayProtocol.anthropic) {
-      throw const ChatError('اختر بوابة تدعم واجهة الصور.');
+      throw ChatError(appSource.chooseAGatewayThatSupportsTheImages);
     }
     final http.StreamedResponse response;
     if (reference == null) {
@@ -1298,12 +1311,10 @@ class Mwapi {
       );
     } else {
       if (!supportsImageEdit(model)) {
-        throw const ChatError('اختر نموذج GPT Image لتعديل صورة مرجعية.');
+        throw ChatError(appSource.chooseAGptImageModelToEdit);
       }
       if (!isImageReference(reference)) {
-        throw const ChatError(
-          'اختر صورة PNG أو JPEG أو WebP بحجم 5 ميغابايت أو أقل.',
-        );
+        throw ChatError(appSource.chooseAPngJpegOrWebpImage);
       }
       _validateKey();
       const path = '/v1/images/edits';
@@ -1340,18 +1351,18 @@ class Mwapi {
       try {
         bytes = base64Decode(b64);
       } on FormatException {
-        throw const ChatError('وصلت صورة غير صالحة من الخدمة.');
+        throw ChatError(appSource.theServiceReturnedAnInvalidImage);
       }
     } else if (url is String && Uri.tryParse(url)?.scheme == 'https') {
       bytes = await _download(Uri.parse(url), abort: abort);
     } else {
-      throw const ChatError('لم تُرجع الخدمة صورة.');
+      throw ChatError(appSource.theServiceReturnedNoImage);
     }
     final Attachment picture;
     try {
       picture = Attachment.fromBytes(bytes);
     } on ChatError {
-      throw const ChatError('وصلت الصورة بصيغة لا يعرضها التطبيق.');
+      throw ChatError(appSource.theImageFormatIsUnsupported);
     }
     final usage = data['usage'];
     return _assistant(
@@ -1370,7 +1381,7 @@ class Mwapi {
             !destination.hasAuthority ||
             destination.host.isEmpty ||
             destination.authority.contains('@')) {
-          throw const ChatError('عنوان تنزيل الصورة غير صالح.');
+          throw ChatError(appSource.invalidImageDownloadUrl);
         }
         final request =
             http.AbortableRequest('GET', destination, abortTrigger: abort)
@@ -1389,20 +1400,22 @@ class Mwapi {
           continue;
         }
         throw ChatError(
-          'تعذّر تنزيل الصورة من الخدمة (HTTP ${response.statusCode}).',
+          appSource.couldNotDownloadTheImageHttp(
+            (response.statusCode).toString(),
+          ),
         );
       }
-      throw const ChatError('تعذّر تنزيل الصورة بسبب كثرة التحويلات.');
+      throw ChatError(appSource.couldNotDownloadTheImageDueTo);
     } on http.RequestAbortedException {
       rethrow;
     } on TimeoutException {
-      throw const ChatError('انتهت مهلة تنزيل الصورة.');
+      throw ChatError(appSource.imageDownloadTimedOut);
     } on SocketException {
-      throw const ChatError('تعذّر الاتصال. تحقق من الإنترنت.');
+      throw ChatError(appSource.couldNotConnectCheckYourInternetConnection);
     } on http.ClientException {
-      throw const ChatError('انقطع الاتصال أثناء تنزيل الصورة.');
+      throw ChatError(appSource.connectionInterruptedWhileDownloadingTheImage);
     } on FormatException {
-      throw const ChatError('عنوان تنزيل الصورة غير صالح.');
+      throw ChatError(appSource.invalidImageDownloadUrl);
     }
   }
 
@@ -1413,7 +1426,7 @@ class Mwapi {
     Attachment? image,
   ]) {
     if (text.trim().isEmpty && image == null) {
-      throw const ChatError('لم تُرجع الخدمة رداً نصياً.');
+      throw ChatError(appSource.theServiceReturnedNoTextReply);
     }
     return Turn(
       'assistant',

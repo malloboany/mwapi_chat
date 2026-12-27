@@ -42,11 +42,15 @@ class VoiceConversationScreen extends StatelessWidget {
             surfaceTintColor: Colors.transparent,
             leading: IconButton(
               onPressed: onBack,
-              tooltip: context.tr('العودة إلى المحادثة'),
+              tooltip: context.l10n.backToChat,
               icon: const BackButtonIcon(),
             ),
             title: Text(
-              context.tr(temporary ? 'محادثة صوتية مؤقتة' : 'المحادثة الصوتية'),
+              context.tr(
+                temporary
+                    ? appSource.temporaryVoiceConversation
+                    : appSource.voiceConversation,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -71,9 +75,9 @@ class VoiceConversationScreen extends StatelessWidget {
                                 dimension: 148,
                                 child: IconButton.filled(
                                   tooltip: context.tr(
-                                    status == 'إعادة طلب الرد'
+                                    status == appSource.retryReply
                                         ? status
-                                        : 'بدء المحادثة الصوتية',
+                                        : appSource.startVoiceConversation,
                                   ),
                                   onPressed: onStart,
                                   style: IconButton.styleFrom(
@@ -99,9 +103,7 @@ class VoiceConversationScreen extends StatelessWidget {
                       if (temporary) ...[
                         const SizedBox(height: 8),
                         Text(
-                          context.tr(
-                            'تُحذف عند العودة للرئيسية أو فتح محادثة أخرى أو إغلاق التطبيق.',
-                          ),
+                          context.l10n.discardedWhenYouReturnHomeOpenAnother,
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: Colors.white70,
@@ -119,14 +121,16 @@ class VoiceConversationScreen extends StatelessWidget {
                       if (onVoiceSetup != null)
                         TextButton(
                           onPressed: onVoiceSetup,
-                          child: Text(context.tr('إعداد الصوت وتحميل اللغة')),
+                          child: Text(
+                            context.l10n.voiceSetupAndLanguageDownloads,
+                          ),
                         ),
                       if (onInterrupt != null) ...[
                         const SizedBox(height: 12),
                         TextButton.icon(
                           onPressed: onInterrupt,
                           icon: const Icon(Icons.record_voice_over_outlined),
-                          label: Text(context.tr('مقاطعة والحديث')),
+                          label: Text(context.l10n.interruptAndSpeak),
                         ),
                       ],
                     ],

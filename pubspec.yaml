@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
+  intl: ^0.20.3
   flutter_secure_storage: ^10.3.1
   http: ^1.6.0
   http_parser: ^4.1.2
@@ -34,6 +35,25 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 
 flutter:
+  generate: true
   uses-material-design: true
   assets:
     - assets/logo.png
+    - assets/fonts/tajawal/OFL.txt
+  fonts:
+    - family: Tajawal
+      fonts:
+        - asset: assets/fonts/tajawal/tajawal-latin-400.ttf
+          weight: 400
+        - asset: assets/fonts/tajawal/tajawal-latin-500.ttf
+          weight: 500
+        - asset: assets/fonts/tajawal/tajawal-latin-700.ttf
+          weight: 700
+    - family: Tajawal Arabic
+      fonts:
+        - asset: assets/fonts/tajawal/tajawal-arabic-400.ttf
+          weight: 400
+        - asset: assets/fonts/tajawal/tajawal-arabic-500.ttf
+          weight: 500
+        - asset: assets/fonts/tajawal/tajawal-arabic-700.ttf
+          weight: 700

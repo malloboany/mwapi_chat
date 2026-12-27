@@ -6,7 +6,7 @@
 
 **An AI chat client for MWAPI, Sub2API gateways and compatible AI APIs, built with Flutter for Android, iOS and macOS.**
 
-Use your existing MWAPI API keys or connect another compatible gateway to chat with compatible AI models, generate images, search the web, work with files, and organize conversations from your phone or Mac. The app has Arabic (RTL) and English (LTR) interfaces and supports conversations in Arabic, English and other languages supported by your model.
+Use your existing MWAPI API keys or connect another compatible gateway to chat with compatible AI models, generate images, search the web, work with files, and organize conversations from your phone or Mac. The app offers eight interface languages and supports conversations in the languages available to your model.
 
 [English](#english) · [العربية](#العربية) · [Get an MWAPI API key](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B) · [Sub2API](https://github.com/Wei-Shaw/sub2api) · [Releases](https://github.com/malloboany/mwapi_chat/releases)
 
@@ -88,11 +88,20 @@ Each service requires its own key. The app keeps the gateway associated with the
 | Firebase (Android, iOS) | Analytics, Crashlytics and FCM push notifications with a local configuration |
 | Usage and balance | Check wallet or quota information, request counts, token usage and costs |
 | Local history and privacy | Reopen or delete conversations and start temporary chats without saved history or memory |
-| Appearance | Arabic RTL and English LTR interfaces, language-aware message layout, light and dark themes |
+| Appearance | Eight interface languages with RTL for Arabic, language-aware message layout, light and dark themes |
 
 #### App settings
 
-Open Settings from the home toolbar or the **More** menu in a chat. Choose Arabic or English under App language. The interface and navigation switch between RTL and LTR, and the choice is restored on launch. Message content remains in its original language. The bottom of Settings displays the installed version and build number and the author's LinkedIn link.
+Choose an interface language during first-launch setup or under **Settings → App language**. Settings is available from the home toolbar or the **More** menu in a chat. Start with Arabic or English, or select any of the six added languages.
+
+- Phase one adds Latin American Spanish, Brazilian Portuguese and French.
+- Phase two adds Indonesian, Hindi and Simplified Chinese.
+
+The app saves your choice on this device and switches the interface immediately. Arabic uses right-to-left navigation. Chat messages keep their original language, and dictation and read-aloud have their own settings. The app bundles Tajawal for Arabic and Latin text and uses the platform’s fonts for other scripts. [Tajawal license](assets/fonts/tajawal/OFL.txt)
+
+Edit the English reference and the matching translation keys in [the ARB catalogs](lib/l10n/). Keep placeholder names the same across languages. Run `flutter gen-l10n` to regenerate the Dart strings. Flutter reports any missing messages in `.dart_tool/untranslated_l10n.json` and uses English for missing translations. If you edit operating-system text, also run `dart tool/generate_platform_strings.dart` to regenerate the Apple permission descriptions and Android notification labels from the same catalogs. System resources follow the device language.
+
+The bottom of Settings displays the installed version, build number and the author’s LinkedIn link.
 
 #### API keys and models
 
@@ -279,7 +288,7 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 
 **محادثات MWAPI — تطبيق ذكاء اصطناعي لمنظومة MWAPI وSub2API وبوابات API المتوافقة، مبني باستخدام Flutter لأجهزة Android وiOS وmacOS.**
 
-استخدم مفاتيح MWAPI الموجودة لديك أو اتصل ببوابة أخرى متوافقة للدردشة مع نماذج الذكاء الاصطناعي، وتوليد الصور، والبحث في الإنترنت، والعمل على الملفات والمشاريع مباشرةً من الهاتف أو الماك. يدعم التطبيق واجهة عربية من اليمين إلى اليسار وواجهة إنجليزية من اليسار إلى اليمين والمحادثات بالعربية والإنجليزية وغيرها من اللغات التي يدعمها النموذج.
+استخدم مفاتيح MWAPI الموجودة لديك أو اتصل ببوابة أخرى متوافقة للدردشة مع نماذج الذكاء الاصطناعي، وتوليد الصور، والبحث في الإنترنت، والعمل على الملفات والمشاريع مباشرةً من الهاتف أو الماك. تتوفر الواجهة بثماني لغات، ويمكنك المحادثة باللغات التي يدعمها النموذج.
 
 [English](#english) · [الحصول على مفتاح MWAPI](https://api.mwapi.dev/register?aff=4AS2TTMKGU9B) · [مشروع Sub2API](https://github.com/Wei-Shaw/sub2api) · [إصدارات التطبيق](https://github.com/malloboany/mwapi_chat/releases)
 
@@ -359,11 +368,20 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 | Firebase (Android, iOS) | Analytics وCrashlytics وإشعارات FCM مع ملف الإعداد المحلي |
 | الرصيد والاستخدام | مراجعة المحفظة والحصص والطلبات والرموز والتكاليف |
 | السجل المحلي والخصوصية | العودة إلى المحادثات أو حذفها وبدء محادثات مؤقتة دون حفظ السجل أو الذاكرة |
-| الشكل | واجهة عربية RTL وإنجليزية LTR واتجاه النص بحسب اللغة ووضع فاتح وداكن |
+| الشكل | ثماني لغات للواجهة، واتجاه من اليمين إلى اليسار بالعربية، ووضعان فاتح وداكن |
 
 #### إعدادات التطبيق
 
-افتح الإعدادات من شريط الرئيسية أو من قائمة **المزيد** في المحادثة. اختر العربية أو الإنجليزية من لغة التطبيق، فتتبدّل الواجهة والتنقل بين RTL وLTR، ويُستعاد اختيارك عند التشغيل التالي. يظل محتوى الرسائل بلغته الأصلية. يظهر في أسفل الإعدادات رقم نسخة التطبيق المثبتة ورقم البناء ورابط المطوّر على LinkedIn.
+اختر لغة الواجهة عند الإعداد الأول أو من **الإعدادات ← لغة التطبيق**. تتوفر الإعدادات من شريط الرئيسية أو من قائمة **المزيد** داخل المحادثة. اختر العربية أو الإنجليزية أو إحدى اللغات الست المضافة.
+
+- تضيف المرحلة الأولى الإسبانية لأميركا اللاتينية والبرتغالية البرازيلية والفرنسية.
+- تضيف المرحلة الثانية الإندونيسية والهندية والصينية المبسّطة.
+
+يحفظ التطبيق اختيارك على هذا الجهاز ويبدّل لغة الواجهة فوراً. يكون التنقّل من اليمين إلى اليسار بالعربية. يبقى محتوى الرسائل بلغته الأصلية، وللإملاء الصوتي والقراءة إعداداتهما الخاصة. يأتي خط Tajawal مضمّناً للنص العربي واللاتيني، وتستخدم الكتابات الأخرى خطوط النظام. [ترخيص Tajawal](assets/fonts/tajawal/OFL.txt)
+
+عدّل النص الإنكليزي المرجعي ومفاتيح الترجمة المطابقة في [ملفات ARB](lib/l10n/). حافظ على أسماء المتغيّرات نفسها في كل لغة. شغّل `flutter gen-l10n` لإعادة توليد نصوص Dart. يسجّل Flutter أي نصوص غير مترجمة في `.dart_tool/untranslated_l10n.json` ويعرضها بالإنكليزية. عند تعديل نصوص نظام التشغيل، شغّل أيضاً `dart tool/generate_platform_strings.dart` لإعادة توليد أوصاف الأذونات على أنظمة Apple وتسميات إشعارات Android من الملفات نفسها. تتبع موارد النظام لغة الجهاز.
+
+يظهر في أسفل الإعدادات رقم النسخة المثبتة ورقم البناء ورابط المطوّر على LinkedIn.
 
 #### المفاتيح والنماذج
 

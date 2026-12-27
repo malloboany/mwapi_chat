@@ -171,7 +171,7 @@ class _UsageDashboardState extends State<UsageDashboard> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('تعذّر حفظ الميزانية.'))),
+          SnackBar(content: Text(context.l10n.couldNotSaveTheBudget)),
         );
       }
     }
@@ -180,10 +180,10 @@ class _UsageDashboardState extends State<UsageDashboard> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(context.tr('لوحة الاستخدام والميزانية')),
+      title: Text(context.l10n.usageAndBudgets),
       actions: [
         IconButton(
-          tooltip: context.tr('تحديث'),
+          tooltip: context.l10n.refresh,
           onPressed: loading ? null : load,
           icon: const Icon(Icons.refresh),
         ),
@@ -197,18 +197,15 @@ class _UsageDashboardState extends State<UsageDashboard> {
             padding: const EdgeInsets.all(16),
             children: [
               if (loading) const LinearProgressIndicator(),
-              if (failed) Text(context.tr('تعذّر جلب بيانات الاستخدام.')),
-              Text(context.tr('الاستخدام المسجّل على هذا الجهاز')),
+              if (failed) Text(context.l10n.couldNotLoadUsageData),
+              Text(context.l10n.usageRecordedOnThisDevice),
               SegmentedButton<int>(
                 segments: [
-                  ButtonSegment(value: 1, label: Text(context.tr('اليوم'))),
-                  ButtonSegment(
-                    value: 7,
-                    label: Text(context.tr('آخر 7 أيام')),
-                  ),
+                  ButtonSegment(value: 1, label: Text(context.l10n.today)),
+                  ButtonSegment(value: 7, label: Text(context.l10n.last7Days)),
                   ButtonSegment(
                     value: 30,
-                    label: Text(context.tr('آخر 30 يوماً')),
+                    label: Text(context.l10n.last30Days),
                   ),
                 ],
                 selected: {days},
@@ -220,20 +217,20 @@ class _UsageDashboardState extends State<UsageDashboard> {
                       },
               ),
               if (!loading && rows.isEmpty)
-                ListTile(title: Text(context.tr('لا توجد طلبات مسجّلة بعد.'))),
+                ListTile(title: Text(context.l10n.noRequestsRecordedYet)),
               for (final row in rows)
                 ListTile(
                   title: Text(row['model'] as String),
                   subtitle: Text(
                     widget.ring.byId(row['key_id'] as String)?.name ??
-                        context.tr('مفتاح محذوف'),
+                        context.l10n.removedKey,
                   ),
                   trailing: Text(
-                    '${context.tr('الطلبات')} ${row['requests']} · ${context.tr('الرموز')} ${row['tokens']}',
+                    '${context.l10n.requests} ${row['requests']} · ${context.l10n.tokens} ${row['tokens']}',
                   ),
                 ),
               const Divider(),
-              Text(context.tr('التكلفة اليومية بحسب البوابة')),
+              Text(context.l10n.dailyCostReportedByGateways),
               for (final key in widget.ring.keys.where(
                 (key) => key.gateway.supportsUsage,
               ))
@@ -244,13 +241,13 @@ class _UsageDashboardState extends State<UsageDashboard> {
                       if (costs[key.id] case final amount?)
                         '${amount.toStringAsFixed(4)} USD'
                       else
-                        context.tr('لا توجد تكلفة من البوابة.'),
+                        context.l10n.theGatewaySuppliedNoCostData,
                       if (budgets[key.id] case final limit?)
-                        '${context.tr('الميزانية اليومية')} ${limit.toStringAsFixed(2)} USD',
+                        '${context.l10n.dailyBudget} ${limit.toStringAsFixed(2)} USD',
                     ].join(' · '),
                   ),
                   trailing: IconButton(
-                    tooltip: context.tr('ضبط الميزانية'),
+                    tooltip: context.l10n.setBudget,
                     onPressed: loading ? null : () => editBudget(key),
                     icon: const Icon(Icons.notifications_outlined),
                   ),
@@ -300,26 +297,26 @@ class _BudgetEditorState extends State<_BudgetEditor> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.tr('الميزانية اليومية')),
+    title: Text(context.l10n.dailyBudget),
     content: TextField(
       controller: input,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(
         labelText: 'USD',
-        errorText: invalid ? context.tr('أدخل مبلغاً موجباً صالحاً.') : null,
+        errorText: invalid ? context.l10n.enterAValidPositiveAmount : null,
       ),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('إلغاء')),
+        child: Text(context.l10n.cancel),
       ),
       if (widget.value != null)
         TextButton(
           onPressed: () => Navigator.pop(context, (limit: null as double?)),
-          child: Text(context.tr('إزالة')),
+          child: Text(context.l10n.removeLabel),
         ),
-      FilledButton(onPressed: save, child: Text(context.tr('حفظ'))),
+      FilledButton(onPressed: save, child: Text(context.l10n.save)),
     ],
   );
 }

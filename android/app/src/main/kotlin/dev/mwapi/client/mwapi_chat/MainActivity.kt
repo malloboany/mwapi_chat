@@ -105,7 +105,7 @@ class MainActivity : FlutterActivity() {
                 "listen" -> {
                     val id = call.argument<Int>("id")
                     val language = call.argument<String>("language") ?: "ar-SY"
-                    if (id == null) result.error("voice", "طلب الصوت غير صالح.", null)
+                    if (id == null) result.error("voice", "voice.invalidVoiceRequest", null)
                     else listen(ListenRequest(id, language, result))
                 }
                 "stopListening" -> { recognition?.stopListening(); result.success(null) }
@@ -233,7 +233,7 @@ class MainActivity : FlutterActivity() {
     private fun listen(request: ListenRequest) {
         cancelListening()
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            request.result.error("unavailable", "خدمة التعرف على الكلام غير متوفرة على الجهاز.", null)
+            request.result.error("unavailable", "voice.speechRecognitionIsUnavailableOnThisDevice", null)
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -250,7 +250,7 @@ class MainActivity : FlutterActivity() {
         val request = permissionRequest ?: return
         permissionRequest = null
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startRecognition(request)
-        else request.result.error("permission", "اسمح للتطبيق باستخدام الميكروفون.", null)
+        else request.result.error("permission", "voice.allowTheAppToUseTheMicrophone", null)
     }
 
     private fun startRecognition(request: ListenRequest) {
@@ -279,10 +279,10 @@ class MainActivity : FlutterActivity() {
                     if (activeListen != request.id) return
                     finishListening()
                     val message = when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "لم أسمع كلاماً واضحاً. حاول مرة أخرى."
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "اسمح باستخدام الميكروفون."
-                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "تعذّر الاتصال بخدمة التعرف على الكلام."
-                        else -> "تعذّر التعرف على الكلام. تحقق من إعدادات اللغة والصوت."
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "voice.noClearSpeechDetectedTryAgain"
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "voice.allowMicrophoneAccess"
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "voice.couldNotConnectToSpeechRecognition"
+                        else -> "voice.couldNotRecogniseSpeechCheckLanguageAnd"
                     }
                     voice.invokeMethod("speechError", mapOf("id" to request.id, "message" to message))
                 }
@@ -297,7 +297,7 @@ class MainActivity : FlutterActivity() {
             request.result.success(true)
         } catch (_: Exception) {
             finishListening()
-            request.result.error("listen", "تعذّر تشغيل الميكروفون.", null)
+            request.result.error("listen", "voice.couldNotStartTheMicrophone", null)
         }
     }
 
@@ -327,7 +327,7 @@ class MainActivity : FlutterActivity() {
                 Handler(Looper.getMainLooper()).post {
                     if (generation != ttsGeneration) return@post
                     if (status != TextToSpeech.SUCCESS) {
-                        speaking?.result?.error("tts_unavailable", "خدمة قراءة النصوص غير متوفرة على الجهاز.", null)
+                        speaking?.result?.error("tts_unavailable", "voice.textToSpeechIsUnavailableOnThis", null)
                         speaking = null
                         releaseTts()
                     } else {
@@ -368,8 +368,8 @@ class MainActivity : FlutterActivity() {
         // Reconnect on the next attempt so a newly installed voice or selected engine is used.
         releaseTts()
         val code = if (missingData) "language_missing" else "language_unsupported"
-        val message = if (missingData) "ملفات الصوت لهذه اللغة غير مثبتة على الجهاز."
-            else "محرك قراءة النصوص الحالي لا يدعم هذه اللغة."
+        val message = if (missingData) "voice.voiceDataForThisLanguageIsNot"
+            else "voice.theCurrentSpeechEngineDoesNotSupport"
         request.result.error(code, message, null)
     }
 
@@ -388,7 +388,7 @@ class MainActivity : FlutterActivity() {
             return
         }
         speaking = null
-        request.result.error("tts", "تعذّر تشغيل قراءة الرد صوتياً.", null)
+        request.result.error("tts", "voice.couldNotReadTheReplyAloud", null)
     }
 
     private fun stopSpeaking() {

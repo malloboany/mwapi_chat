@@ -4,7 +4,8 @@ import 'localization.dart';
 import 'chat.dart';
 import 'mwapi.dart';
 
-Map<String, String> usageRows(Json data) {
+Map<String, String> usageRows(Json data, {AppLocalizations? strings}) {
+  final labels = strings ?? appSource;
   final rows = <String, String>{};
   void amount(String label, dynamic value) {
     if (value is num && value >= 0) {
@@ -12,54 +13,66 @@ Map<String, String> usageRows(Json data) {
     }
   }
 
-  amount('رصيد المحفظة', data['balance']);
+  amount(labels.walletBalance, data['balance']);
   final quota = data['quota'];
   if (quota is Map) {
-    amount('حصة المفتاح', quota['limit']);
-    amount('المستخدم من الحصة', quota['used']);
-    amount('المتبقي من الحصة', quota['remaining']);
+    amount(labels.keyQuota, quota['limit']);
+    amount(labels.quotaUsed, quota['used']);
+    amount(labels.quotaRemaining, quota['remaining']);
   }
-  if (!rows.containsKey('المتبقي من الحصة') &&
+  if (!rows.containsKey(labels.quotaRemaining) &&
       (data['balance'] == null || data['balance'] != data['remaining'])) {
-    amount('المتبقي', data['remaining']);
+    amount(labels.remaining, data['remaining']);
   }
   final limits = data['rate_limits'];
   if (limits is List) {
-    const periods = {'5h': '٥ ساعات', '1d': 'يوم', '7d': '٧ أيام'};
+    final periods = {
+      '5h': labels.remainingOver5Hours,
+      '1d': labels.remainingOver1Day,
+      '7d': labels.remainingOver7Days,
+    };
     for (final limit in limits.whereType<Map>()) {
       final period = periods[limit['window']];
       if (period == null) continue;
-      amount('المتبقي خلال $period', limit['remaining']);
+      amount(period, limit['remaining']);
     }
   }
   final sub = data['subscription'];
   if (sub is Map) {
     for (final period in {
-      'daily': 'اليوم',
-      'weekly': 'الأسبوع',
-      'monthly': 'الشهر',
+      'daily': labels.today,
+      'weekly': labels.week,
+      'monthly': labels.month,
     }.entries) {
       final limit = sub['${period.key}_limit_usd'];
       if (limit is num && limit > 0) {
-        amount('حد ${period.value}', limit);
-        amount('استهلاك ${period.value}', sub['${period.key}_usage_usd']);
+        amount(labels.limitForPeriod(period.value), limit);
+        amount(
+          labels.usageForPeriod(period.value),
+          sub['${period.key}_usage_usd'],
+        );
       }
     }
   }
   final expiry = data['expires_at'] ?? (sub is Map ? sub['expires_at'] : null);
-  if (expiry is String) rows['انتهاء الصلاحية'] = expiry;
+  if (expiry is String) rows[labels.expiry] = expiry;
   final usage = data['usage'];
   if (usage is Map) {
-    for (final period in {'today': 'اليوم', 'total': 'الإجمالي'}.entries) {
+    for (final period in {
+      'today': labels.today,
+      'total': labels.total,
+    }.entries) {
       final stats = usage[period.key];
       if (stats is! Map) continue;
       if (stats['requests'] is num) {
-        rows['الطلبات · ${period.value}'] = stats['requests'].toString();
+        rows[labels.requestsForPeriod(period.value)] = stats['requests']
+            .toString();
       }
       if (stats['total_tokens'] is num) {
-        rows['الرموز · ${period.value}'] = stats['total_tokens'].toString();
+        rows[labels.tokensForPeriod(period.value)] = stats['total_tokens']
+            .toString();
       }
-      amount('التكلفة · ${period.value}', stats['actual_cost']);
+      amount(labels.costForPeriod(period.value), stats['actual_cost']);
     }
   }
   return rows;
@@ -82,11 +95,9 @@ class _UsagePageState extends State<UsagePage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        context.tr(
-          widget.name == null
-              ? 'الرصيد والاستخدام'
-              : 'الرصيد والاستخدام · ${widget.name}',
-        ),
+        widget.name == null
+            ? context.l10n.balanceAndUsage
+            : context.l10n.balanceAndUsageForKey(widget.name!),
       ),
     ),
     body: Center(
@@ -98,7 +109,7 @@ class _UsagePageState extends State<UsagePage> {
             if (state.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
             }
-            final rows = usageRows(state.data ?? {});
+            final rows = usageRows(state.data ?? {}, strings: context.l10n);
             return ListView(
               padding: const EdgeInsets.all(24),
               children: [
@@ -106,18 +117,14 @@ class _UsagePageState extends State<UsagePage> {
                 const SizedBox(height: 20),
                 if (state.hasError)
                   Text(
-                    '${context.tr('تعذّر جلب بيانات الاستخدام.')} ${state.error is ChatError ? context.tr(state.error.toString()) : ''}',
+                    '${context.l10n.couldNotLoadUsageData} ${state.error is ChatError ? context.tr(state.error.toString()) : ''}',
                   ),
                 if (!state.hasError && rows.isEmpty)
-                  Text(
-                    context.tr(
-                      'لم ترسل الخدمة بيانات رصيد أو استخدام لهذا المفتاح.',
-                    ),
-                  ),
+                  Text(context.l10n.theServiceDidNotReturnBalanceOr),
                 for (final entry in rows.entries)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(context.tr(entry.key)),
+                    title: Text(entry.key),
                     trailing: Text(
                       entry.value,
                       textDirection: TextDirection.ltr,
@@ -129,7 +136,7 @@ class _UsagePageState extends State<UsagePage> {
                     result = widget.api.usage();
                   }),
                   icon: const Icon(Icons.refresh),
-                  label: Text(context.tr('تحديث')),
+                  label: Text(context.l10n.refresh),
                 ),
               ],
             );

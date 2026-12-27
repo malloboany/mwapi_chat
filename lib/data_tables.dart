@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
 import 'chat.dart';
+import 'localization.dart';
 
 const workbookMime = 'text/x-mwapi-workbook';
 const maxTableCells = 200000;
@@ -243,7 +244,7 @@ List<List<String>> delimitedRows(String text, {String? delimiter}) {
   var cells = 0;
   void finishCell() {
     if (++cells > maxTableCells) {
-      throw const ChatError('الملف الجدولي يتجاوز 200 ألف خلية.');
+      throw ChatError(appSource.tableExceeds200000Cells);
     }
     row.add(cell.toString());
     cell = StringBuffer();
@@ -275,7 +276,7 @@ List<List<String>> delimitedRows(String text, {String? delimiter}) {
       cell.write(char);
     }
   }
-  if (quoted) throw const ChatError('هناك حقل CSV غير مغلق بعلامة اقتباس.');
+  if (quoted) throw ChatError(appSource.aCsvFieldHasAnUnclosedQuote);
   if (row.isNotEmpty || cell.isNotEmpty) finishRow();
   return rows;
 }
@@ -308,9 +309,7 @@ List<DataTableFile> readWorkbook(Uint8List bytes) {
       }
       xmlBytes += file.size;
       if (xmlBytes > 32 * 1024 * 1024) {
-        throw const ChatError(
-          'حجم بيانات Excel غير المضغوطة يتجاوز 32 ميغابايت.',
-        );
+        throw ChatError(appSource.uncompressedExcelDataExceeds32Mb);
       }
       return XmlDocument.parse(utf8.decode(file.content));
     }
@@ -413,7 +412,7 @@ List<DataTableFile> readWorkbook(Uint8List bytes) {
           while (row.length <= index) {
             row.add('');
             if (++cells > maxTableCells) {
-              throw const ChatError('ملف Excel يتجاوز 200 ألف خلية.');
+              throw ChatError(appSource.excelFileExceeds200000Cells);
             }
           }
           final type = c.getAttribute('t');
@@ -456,13 +455,13 @@ List<DataTableFile> readWorkbook(Uint8List bytes) {
       }
     }
     if (tables.isEmpty) {
-      throw const ChatError('لم أجد خلايا قابلة للقراءة في ملف Excel.');
+      throw ChatError(appSource.noReadableCellsWereFoundInThe);
     }
     return tables;
   } on ChatError {
     rethrow;
   } catch (_) {
-    throw const ChatError('تعذّرت قراءة ملف Excel (xlsx).');
+    throw ChatError(appSource.couldNotReadExcelXlsxFile);
   }
 }
 
@@ -504,7 +503,7 @@ List<DataTableFile> attachmentTables(Attachment file) {
           ),
       ];
     } catch (_) {
-      throw const ChatError('تعذّرت قراءة بيانات المصنف المحفوظ.');
+      throw ChatError(appSource.couldNotReadSavedWorkbookData);
     }
   }
   if (file.isText && (extension == 'csv' || extension == 'tsv')) {

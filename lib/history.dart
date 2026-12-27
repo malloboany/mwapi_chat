@@ -14,6 +14,7 @@ import 'workspace_library.dart';
 import 'usage_dashboard.dart';
 import 'backup_store.dart';
 import 'context_compaction.dart';
+import 'localization.dart';
 
 class History {
   History(this.db);
@@ -338,8 +339,8 @@ class History {
           (turn.text.isNotEmpty
                   ? turn.text
                   : file == null || file.isImage
-                  ? 'محادثة بصورة'
-                  : 'ملف: ${file.name ?? 'بلا اسم'}')
+                  ? appSource.imageConversation
+                  : appSource.fileNameLabel(file.name ?? appSource.untitled))
               .replaceAll(RegExp(r'\s+'), ' '),
         ).take(48).toString();
     final id =
@@ -361,7 +362,7 @@ class History {
       whereArgs: [id],
     );
     if (updated == 0) {
-      throw const ChatError('تم حذف المحادثة. افتح محادثة جديدة.');
+      throw ChatError(appSource.thisConversationWasDeletedOpenANew);
     }
     final turnId = await tx.insert('turns', turn.toRow(id));
     for (final file in turn.generatedFiles) {
@@ -406,7 +407,9 @@ class History {
       where: 'id = ?',
       whereArgs: [source.id],
     );
-    if (rows.isEmpty || count < 0) throw const ChatError('المحادثة غير متاحة.');
+    if (rows.isEmpty || count < 0) {
+      throw ChatError(appSource.conversationUnavailable);
+    }
     final turnIds = await tx.query(
       'turns',
       columns: ['id'],
@@ -415,7 +418,9 @@ class History {
       orderBy: 'id',
       limit: count,
     );
-    if (turnIds.length != count) throw const ChatError('المحادثة غير متاحة.');
+    if (turnIds.length != count) {
+      throw ChatError(appSource.conversationUnavailable);
+    }
     final original = rows.single;
     final title = '↳ ${source.title}';
     final id = await tx.insert('threads', {
@@ -485,7 +490,7 @@ class History {
         body.isEmpty ||
         title.length > 120 ||
         body.length > 20000) {
-      throw const ChatError('عنوان أو نص القالب غير صالح.');
+      throw ChatError(appSource.invalidTemplateTitleOrText);
     }
     final values = {
       'title': title,
@@ -501,7 +506,7 @@ class History {
           whereArgs: [id],
         ) ==
         0) {
-      throw const ChatError('تم حذف القالب.');
+      throw ChatError(appSource.theTemplateWasDeleted);
     }
     return PromptTemplate(id, title, body);
   }
@@ -536,14 +541,14 @@ class History {
     int block,
     String code,
   ) => db.transaction((tx) async {
-    if (code.length > 500000) throw const ChatError('حجم الكود كبير جداً.');
+    if (code.length > 500000) throw ChatError(appSource.codeIsTooLarge);
     if ((await tx.query(
       'threads',
       columns: ['id'],
       where: 'id = ?',
       whereArgs: [chat],
     )).isEmpty) {
-      throw const ChatError('تم حذف المحادثة. افتح محادثة جديدة.');
+      throw ChatError(appSource.thisConversationWasDeletedOpenANew);
     }
     final rows = await tx.query(
       'artifact_versions',
@@ -618,7 +623,7 @@ class History {
   static String _memoryText(String text) {
     final value = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (value.isEmpty || value.length > 600) {
-      throw const ChatError('اكتب معلومة تتراوح بين حرف واحد و600 حرف.');
+      throw ChatError(appSource.enterAMemoryBetween1And600);
     }
     return value;
   }
@@ -642,7 +647,7 @@ class History {
         ) ??
         0;
     if (count >= 50) {
-      throw const ChatError('الذاكرة ممتلئة. احذف معلومة قديمة أولاً.');
+      throw ChatError(appSource.memoryIsFullDeleteAnOldMemory);
     }
     return MemoryEntry(await tx.insert('memories', {'text': value}), value);
   });
@@ -657,7 +662,7 @@ class History {
         whereArgs: [id],
       );
     } on DatabaseException catch (_) {
-      throw const ChatError('تعذّر الحفظ. ربما توجد معلومة مماثلة.');
+      throw ChatError(appSource.couldNotSaveASimilarMemoryMay);
     }
   }
 
@@ -682,7 +687,7 @@ class History {
   ) async {
     final title = name.trim();
     if (title.isEmpty || title.length > 80 || instructions.length > 6000) {
-      throw const ChatError('أدخل اسماً صالحاً وتعليمات لا تتجاوز 6000 حرف.');
+      throw ChatError(appSource.enterAValidNameAndInstructionsOf);
     }
     final values = {'name': title, 'instructions': instructions.trim()};
     if (id != null) {
@@ -762,24 +767,23 @@ class History {
     return files;
   }
 
-  Future<void> addProjectFile(int project, Attachment file) => db.transaction((
-    tx,
-  ) async {
-    final stats = (await tx.rawQuery(
-      'SELECT COUNT(*) AS count, COALESCE(SUM(length(bytes)), 0) AS size FROM project_files WHERE project = ?',
-      [project],
-    )).single;
-    if ((stats['count'] as int) >= 8 ||
-        (stats['size'] as int) + file.bytes.length > 15 * 1024 * 1024) {
-      throw const ChatError('الحد الأقصى للمشروع 8 ملفات بمجموع 15 ميغابايت.');
-    }
-    await tx.insert('project_files', {
-      'project': project,
-      'name': file.name,
-      'mime': file.mime,
-      'bytes': file.bytes,
-    });
-  });
+  Future<void> addProjectFile(int project, Attachment file) =>
+      db.transaction((tx) async {
+        final stats = (await tx.rawQuery(
+          'SELECT COUNT(*) AS count, COALESCE(SUM(length(bytes)), 0) AS size FROM project_files WHERE project = ?',
+          [project],
+        )).single;
+        if ((stats['count'] as int) >= 8 ||
+            (stats['size'] as int) + file.bytes.length > 15 * 1024 * 1024) {
+          throw ChatError(appSource.projectsSupportUpTo8FilesTotalling);
+        }
+        await tx.insert('project_files', {
+          'project': project,
+          'name': file.name,
+          'mime': file.mime,
+          'bytes': file.bytes,
+        });
+      });
 
   Future<void> removeProjectFile(int id) async {
     await db.delete('project_files', where: 'id = ?', whereArgs: [id]);

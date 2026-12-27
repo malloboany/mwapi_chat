@@ -13,7 +13,7 @@ class GatewaySettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.tr('إعدادات البوابات'))),
+    appBar: AppBar(title: Text(context.l10n.gatewaySettings)),
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 620),
@@ -21,22 +21,18 @@ class GatewaySettingsPage extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           children: [
             Text(
-              context.tr('الاتصال الحالي'),
+              context.l10n.currentConnection,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
-            Text(
-              context.tr(
-                'MWAPI هي البوابة الافتراضية. يمكنك اختيار خدمة أخرى أو إضافة عنوان Sub2API خاص بك. لكل اتصال مفتاحه الخاص.',
-              ),
-            ),
+            Text(context.l10n.mwapiIsTheDefaultGatewayChooseAnother),
             TextButton.icon(
               onPressed: () => launchUrl(
                 Uri.parse('https://api.mwapi.dev/home'),
                 mode: LaunchMode.externalApplication,
               ),
               icon: const Icon(Icons.open_in_new),
-              label: Text(context.tr('فتح بوابة MWAPI')),
+              label: Text(context.l10n.openMwapiGateway),
             ),
             const SizedBox(height: 20),
             for (final key in ring.keys)
@@ -69,7 +65,7 @@ class GatewaySettingsPage extends StatelessWidget {
             FilledButton.icon(
               onPressed: () => Navigator.pop(context, add),
               icon: const Icon(Icons.add_link),
-              label: Text(context.tr('إضافة بوابة ومفتاح')),
+              label: Text(context.l10n.addGatewayAndKey),
             ),
           ],
         ),

@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'chat.dart';
 import 'gateway.dart';
+import 'localization.dart';
 
 /// A named gateway key and the model last used with it.
 class ApiKey {
@@ -92,7 +93,7 @@ class Keyring {
   /// The default name for the next key: «مفتاح 1», «مفتاح 2»…
   String get nextName {
     for (var n = keys.length + 1; ; n++) {
-      final name = 'مفتاح $n';
+      final name = appSource.numberedKey((n).toString());
       if (keys.every((k) => k.name != name)) return name;
     }
   }
@@ -143,7 +144,7 @@ class KeyStore {
     if (keys.isEmpty) {
       final legacy = (await vault.read(key: _legacy))?.trim() ?? '';
       if (legacy.isEmpty) return Keyring.empty;
-      final ring = Keyring.empty.add('المفتاح الأساسي', legacy);
+      final ring = Keyring.empty.add(appSource.primaryKey, legacy);
       await save(ring);
       await vault.delete(key: _legacy);
       return ring;

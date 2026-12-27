@@ -21,7 +21,7 @@ Future<void> saveFavorite(
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('تعذّر فتح المفضلة.'))),
+          SnackBar(content: Text(context.l10n.couldNotOpenFavorites)),
         );
       }
       return;
@@ -44,9 +44,11 @@ Future<void> saveFavorite(
       threadId: threadId,
       turnId: turnId,
     );
-    message = 'تم الحفظ في المفضلة.';
+    message = appSource.savedToFavorites;
   } catch (error) {
-    message = error is ChatError ? error.message : 'تعذّر حفظ العنصر.';
+    message = error is ChatError
+        ? error.message
+        : appSource.couldNotSaveTheItem;
   }
   if (context.mounted) {
     ScaffoldMessenger.of(context)
@@ -74,7 +76,7 @@ class _TagEditorState extends State<_TagEditor> {
         .toSet()
         .toList();
     if (tags.length > 12 || tags.any((tag) => tag.length > 40)) {
-      setState(() => error = 'استخدم حتى 12 وسماً، بحد 40 حرفاً لكل وسم.');
+      setState(() => error = appSource.useUpTo12TagsWith40);
       return;
     }
     Navigator.pop(context, tags);
@@ -88,13 +90,13 @@ class _TagEditorState extends State<_TagEditor> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.tr('وسوم المفضلة')),
+    title: Text(context.l10n.favoriteTags),
     content: TextField(
       controller: input,
       maxLength: 500,
       decoration: InputDecoration(
-        labelText: context.tr('الوسوم'),
-        helperText: context.tr('افصل بين الوسوم بفواصل.'),
+        labelText: context.l10n.tags,
+        helperText: context.l10n.separateTagsWithCommas,
         errorText: error == null ? null : context.tr(error!),
       ),
       onSubmitted: (_) => submit(),
@@ -102,9 +104,9 @@ class _TagEditorState extends State<_TagEditor> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('إلغاء')),
+        child: Text(context.l10n.cancel),
       ),
-      FilledButton(onPressed: submit, child: Text(context.tr('حفظ'))),
+      FilledButton(onPressed: submit, child: Text(context.l10n.save)),
     ],
   );
 }
@@ -141,7 +143,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('تعذّر حذف العنصر.'))),
+          SnackBar(content: Text(context.l10n.couldNotDeleteTheItem)),
         );
       }
     }
@@ -163,7 +165,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text(context.tr('إغلاق')),
+              child: Text(context.l10n.close),
             ),
           ],
         ),
@@ -173,20 +175,20 @@ class _FavoritesPageState extends State<FavoritesPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.tr('المفضلة'))),
+    appBar: AppBar(title: Text(context.l10n.favorites)),
     body: SafeArea(
       child: FutureBuilder(
         future: items,
         builder: (context, snapshot) {
           final all = snapshot.data;
           if (snapshot.hasError) {
-            return Center(child: Text(context.tr('تعذّر فتح المفضلة.')));
+            return Center(child: Text(context.l10n.couldNotOpenFavorites));
           }
           if (all == null) {
             return const Center(child: CircularProgressIndicator());
           }
           if (all.isEmpty) {
-            return Center(child: Text(context.tr('المفضلة فارغة.')));
+            return Center(child: Text(context.l10n.noFavoritesYet));
           }
           final tags = all.expand((item) => item.tags).toSet().toList()..sort();
           final selected = tags.contains(tag) ? tag : null;
@@ -198,7 +200,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                   spacing: 8,
                   children: [
                     ChoiceChip(
-                      label: Text(context.tr('الكل')),
+                      label: Text(context.l10n.all),
                       selected: selected == null,
                       onSelected: (_) => setState(() => tag = null),
                     ),
@@ -235,11 +237,11 @@ class _FavoritesPageState extends State<FavoritesPage> {
                     itemBuilder: (context) => [
                       PopupMenuItem(
                         value: 'edit',
-                        child: Text(context.tr('تعديل الوسوم')),
+                        child: Text(context.l10n.editTags),
                       ),
                       PopupMenuItem(
                         value: 'remove',
-                        child: Text(context.tr('إزالة من المفضلة')),
+                        child: Text(context.l10n.removeFromFavorites),
                       ),
                     ],
                   ),

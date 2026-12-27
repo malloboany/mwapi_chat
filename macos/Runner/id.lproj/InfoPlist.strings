@@ -1,0 +1,5 @@
+// Generated from lib/l10n/app_id.arb.
+"CFBundleDisplayName" = "MWAPI Chat";
+"NSMicrophoneUsageDescription" = "Gunakan mikrofon untuk mendikte pesan dan melakukan percakapan suara.";
+"NSSpeechRecognitionUsageDescription" = "Ubah ucapan Anda menjadi teks dalam percakapan.";
+"NSPhotoLibraryAddUsageDescription" = "Simpan gambar dari jawaban ke pustaka foto.";

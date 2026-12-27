@@ -34,7 +34,7 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
       await widget.save(next);
       if (mounted) setState(() => config = next);
     } catch (_) {
-      if (mounted) message('تعذّر حفظ الإعدادات.');
+      if (mounted) message(appSource.couldNotSaveSettings);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -50,7 +50,11 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
       context: context,
       builder: (dialog) => StatefulBuilder(
         builder: (context, change) => AlertDialog(
-          title: Text(context.tr(old == null ? 'مساعد جديد' : 'تعديل المساعد')),
+          title: Text(
+            context.tr(
+              old == null ? appSource.newAssistant : appSource.editAssistant,
+            ),
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -60,7 +64,7 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
                   maxLength: 100,
                   onChanged: (v) => name = v,
                   decoration: InputDecoration(
-                    labelText: context.tr('اسم المساعد'),
+                    labelText: context.l10n.assistantName,
                   ),
                 ),
                 TextFormField(
@@ -70,19 +74,19 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
                   maxLines: 8,
                   onChanged: (v) => instructions = v,
                   decoration: InputDecoration(
-                    labelText: context.tr('تعليمات المساعد'),
+                    labelText: context.l10n.assistantInstructions,
                   ),
                 ),
                 DropdownButtonFormField<String>(
                   initialValue: model,
                   isExpanded: true,
                   decoration: InputDecoration(
-                    labelText: context.tr('النموذج المفضل'),
+                    labelText: context.l10n.preferredModel,
                   ),
                   items: [
                     DropdownMenuItem(
                       value: '',
-                      child: Text(context.tr('النموذج الحالي')),
+                      child: Text(context.l10n.currentModel),
                     ),
                     for (final id in {
                       ...widget.models,
@@ -107,7 +111,7 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog),
-              child: Text(context.tr('إلغاء')),
+              child: Text(context.l10n.cancel),
             ),
             FilledButton(
               onPressed: () {
@@ -124,7 +128,7 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
                   );
                 }
               },
-              child: Text(context.tr('حفظ')),
+              child: Text(context.l10n.save),
             ),
           ],
         ),
@@ -148,7 +152,9 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
       context: context,
       builder: (dialog) => AlertDialog(
         title: Text(
-          dialog.tr(old == null ? 'خادم MCP جديد' : 'تعديل خادم MCP'),
+          dialog.tr(
+            old == null ? appSource.newMcpServer : appSource.editMcpServer,
+          ),
         ),
         content: SingleChildScrollView(
           child: Column(
@@ -158,20 +164,22 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
                 initialValue: name,
                 maxLength: 100,
                 onChanged: (v) => name = v,
-                decoration: InputDecoration(labelText: dialog.tr('اسم الخادم')),
+                decoration: InputDecoration(labelText: dialog.l10n.serverName),
               ),
               TextFormField(
                 initialValue: url,
                 keyboardType: TextInputType.url,
                 onChanged: (v) => url = v,
-                decoration: const InputDecoration(labelText: 'HTTPS MCP URL'),
+                decoration: InputDecoration(
+                  labelText: context.l10n.httpsMcpUrl,
+                ),
               ),
               TextFormField(
                 initialValue: token,
                 obscureText: true,
                 onChanged: (v) => token = v,
                 decoration: InputDecoration(
-                  labelText: dialog.tr('Bearer token (اختياري)'),
+                  labelText: dialog.l10n.bearerTokenOptional,
                 ),
               ),
             ],
@@ -180,7 +188,7 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog),
-            child: Text(dialog.tr('إلغاء')),
+            child: Text(dialog.l10n.cancel),
           ),
           FilledButton(
             onPressed: () {
@@ -196,14 +204,14 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
                   token.contains(RegExp(r'[\r\n]'))) {
                 ScaffoldMessenger.of(dialog).showSnackBar(
                   SnackBar(
-                    content: Text(dialog.tr('أدخل اسماً ورابط HTTPS صالحاً.')),
+                    content: Text(dialog.l10n.enterAValidNameAndHttpsUrl),
                   ),
                 );
                 return;
               }
               Navigator.pop(dialog, item);
             },
-            child: Text(dialog.tr('حفظ')),
+            child: Text(dialog.l10n.save),
           ),
         ],
       ),
@@ -230,25 +238,25 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
         await showDialog<void>(
           context: context,
           builder: (dialog) => AlertDialog(
-            title: Text(dialog.tr('أدوات MCP المتاحة')),
+            title: Text(dialog.l10n.availableMcpTools),
             content: SingleChildScrollView(
               child: Text(
                 tools.isEmpty
-                    ? dialog.tr('لا توجد أدوات.')
+                    ? dialog.l10n.noToolsAvailable
                     : tools.map((tool) => tool['name']).join('\n'),
               ),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialog),
-                child: Text(dialog.tr('إغلاق')),
+                child: Text(dialog.l10n.close),
               ),
             ],
           ),
         );
       }
     } catch (_) {
-      if (mounted) message('تعذّر الاتصال بخادم MCP.');
+      if (mounted) message(appSource.couldNotConnectToMcpServer);
     } finally {
       await session.close();
       if (mounted) setState(() => busy = false);
@@ -259,16 +267,16 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(dialog.tr('حذف')),
+        title: Text(dialog.l10n.delete),
         content: Text(name),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog),
-            child: Text(dialog.tr('إلغاء')),
+            child: Text(dialog.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: Text(dialog.tr('حذف')),
+            child: Text(dialog.l10n.delete),
           ),
         ],
       ),
@@ -278,19 +286,15 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.tr('المساعدون والتوجيه وMCP'))),
+    appBar: AppBar(title: Text(context.l10n.assistantsRoutingAndMcp)),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(12),
         children: [
           if (busy) const LinearProgressIndicator(),
           SwitchListTile(
-            title: Text(context.tr('التوجيه الذكي للنماذج')),
-            subtitle: Text(
-              context.tr(
-                'اختيار نموذج مناسب وإعادة المحاولة عند تعذّر الخدمة ضمن المفتاح الحالي.',
-              ),
-            ),
+            title: Text(context.l10n.smartModelRouting),
+            subtitle: Text(context.l10n.selectASuitableModelAndRetryService),
             value: config.smartRouting,
             onChanged: busy
                 ? null
@@ -298,9 +302,9 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
           ),
           const Divider(),
           ListTile(
-            title: Text(context.tr('المساعدون المخصصون')),
+            title: Text(context.l10n.customAssistants),
             trailing: IconButton(
-              tooltip: context.tr('مساعد جديد'),
+              tooltip: context.l10n.newAssistant,
               onPressed: busy ? null : () => assistant(),
               icon: const Icon(Icons.add),
             ),
@@ -310,11 +314,11 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
               leading: const Icon(Icons.smart_toy_outlined),
               title: Text(item.name),
               subtitle: Text(
-                item.model.isEmpty ? context.tr('النموذج الحالي') : item.model,
+                item.model.isEmpty ? context.l10n.currentModel : item.model,
               ),
               onTap: busy ? null : () => assistant(item),
               trailing: IconButton(
-                tooltip: context.tr('حذف'),
+                tooltip: context.l10n.delete,
                 onPressed: busy
                     ? null
                     : () => delete(
@@ -330,18 +334,14 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
             ),
           const Divider(),
           ListTile(
-            title: Text(context.tr('خوادم MCP')),
+            title: Text(context.l10n.mcpServers),
             trailing: IconButton(
-              tooltip: context.tr('خادم MCP جديد'),
+              tooltip: context.l10n.newMcpServer,
               onPressed: busy ? null : () => server(),
               icon: const Icon(Icons.add),
             ),
           ),
-          Text(
-            context.tr(
-              'يتم طلب موافقتك قبل إرسال أي استدعاء أداة إلى خادم MCP.',
-            ),
-          ),
+          Text(context.l10n.youApproveEachToolCallBeforeIt),
           for (final item in config.servers)
             ListTile(
               leading: Switch(
@@ -379,15 +379,12 @@ class _AssistantSettingsPageState extends State<AssistantSettingsPage> {
                 itemBuilder: (_) => [
                   PopupMenuItem(
                     value: 'test',
-                    child: Text(context.tr('اختبار الاتصال')),
+                    child: Text(context.l10n.testConnection),
                   ),
-                  PopupMenuItem(
-                    value: 'edit',
-                    child: Text(context.tr('تعديل')),
-                  ),
+                  PopupMenuItem(value: 'edit', child: Text(context.l10n.edit)),
                   PopupMenuItem(
                     value: 'delete',
-                    child: Text(context.tr('حذف')),
+                    child: Text(context.l10n.delete),
                   ),
                 ],
               ),

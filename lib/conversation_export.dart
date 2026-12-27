@@ -58,7 +58,7 @@ class _ExportDialogState extends State<_ExportDialog> {
         setState(
           () => error = issue is ChatError
               ? issue.message
-              : 'تعذّر تصدير المحادثة.',
+              : appSource.couldNotExportTheConversation,
         );
       }
     } finally {
@@ -70,7 +70,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
     child: AlertDialog(
-      title: Text(context.tr('تصدير المحادثة')),
+      title: Text(context.l10n.exportConversation),
       scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -85,14 +85,14 @@ class _ExportDialogState extends State<_ExportDialog> {
           ),
           CheckboxListTile(
             value: sources,
-            title: Text(context.tr('تضمين روابط المصادر')),
+            title: Text(context.l10n.includeSourceLinks),
             onChanged: busy
                 ? null
                 : (value) => setState(() => sources = value!),
           ),
           CheckboxListTile(
             value: attachments,
-            title: Text(context.tr('إرفاق الملفات في ZIP')),
+            title: Text(context.l10n.packageAttachmentsInAZip),
             onChanged:
                 !busy &&
                     widget.sections.any(
@@ -110,11 +110,11 @@ class _ExportDialogState extends State<_ExportDialog> {
       actions: [
         TextButton(
           onPressed: busy ? null : () => Navigator.pop(context),
-          child: Text(context.tr('إلغاء')),
+          child: Text(context.l10n.cancel),
         ),
         FilledButton(
           onPressed: busy ? null : export,
-          child: Text(context.tr('تصدير')),
+          child: Text(context.l10n.exportLabel),
         ),
       ],
     ),
@@ -134,7 +134,7 @@ Future<Attachment> buildConversationExport(
   var total = 0;
   void add(String name, Uint8List bytes) {
     total += bytes.length;
-    if (total > maxBytes) throw const ChatError('التصدير يتجاوز 25 ميغابايت.');
+    if (total > maxBytes) throw ChatError(appSource.theExportExceeds25Mb);
     archive.addFile(ArchiveFile.bytes(name, bytes));
   }
 
@@ -178,7 +178,7 @@ Future<Attachment> buildConversationExport(
   }
   final size = blocks.fold<int>(0, (value, block) => value + block.text.length);
   if (size > (pdf ? 160000 : maxBytes)) {
-    throw const ChatError('النص أطول من حد التصدير المحدد.');
+    throw ChatError(appSource.theTextExceedsTheExportLimit);
   }
   final Uint8List bytes = pdf
       ? await generatePlatformPdf(blocks)

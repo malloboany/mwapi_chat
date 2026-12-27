@@ -3,6 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import 'brand.dart';
+import 'app_language.dart';
 import 'conversation.dart';
 import 'history.dart';
 import 'keys.dart';
@@ -123,26 +124,26 @@ class _ChatAppState extends State<ChatApp> {
       preferences: preferences,
       save: savePreferences,
       child: MaterialApp(
-        title: preferences.language == 'en' ? 'MWAPI Chat' : 'محادثات MWAPI',
+        onGenerateTitle: (context) => context.l10n.appTitle,
         debugShowCheckedModeBanner: false,
         locale: preferences.locale,
-        supportedLocales: const [Locale('ar'), Locale('en')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: AppLanguage.locales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         theme: Brand.theme(Brightness.light),
         darkTheme: Brand.theme(Brightness.dark),
         home: switch (keys) {
           null when loadFailed => Scaffold(
-            body: Center(
-              child: TextButton(
-                onPressed: () {
-                  setState(() => loadFailed = false);
-                  load();
-                },
-                child: Text(
-                  translate(
-                    'تعذّرت قراءة المفاتيح. أعد المحاولة',
-                    preferences.language,
-                  ),
+            body: Builder(
+              builder: (context) => Center(
+                child: TextButton(
+                  onPressed: () {
+                    setState(() => loadFailed = false);
+                    load();
+                  },
+                  child: Text(context.l10n.couldNotReadYourKeysTryAgain),
                 ),
               ),
             ),

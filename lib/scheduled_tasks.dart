@@ -9,15 +9,21 @@ import 'chat.dart';
 import 'keys.dart';
 import 'model_target.dart';
 import 'mwapi.dart';
+import 'localization.dart';
 
 enum TaskRepeat {
-  once('مرة واحدة', 0),
-  daily('يومياً', 1),
-  weekly('أسبوعياً', 7);
+  once(0),
+  daily(1),
+  weekly(7);
 
-  const TaskRepeat(this.label, this.days);
-  final String label;
+  const TaskRepeat(this.days);
   final int days;
+
+  String get label => switch (this) {
+    once => appSource.once,
+    daily => appSource.daily,
+    weekly => appSource.weekly,
+  };
 
   DateTime after(DateTime date, int occurrences) => DateTime(
     date.year,
@@ -124,7 +130,7 @@ class ScheduledTaskStore {
         whereArgs: [id, task.revision],
       );
       if (changed != 1) {
-        throw const ChatError('تغيّرت المهمة المجدولة. افتحها مجدداً.');
+        throw ChatError(appSource.theScheduledTaskChangedReopenItTo);
       }
       return id;
     }
@@ -132,7 +138,7 @@ class ScheduledTaskStore {
       await tx.rawQuery('SELECT COUNT(*) FROM scheduled_tasks'),
     );
     if ((count ?? 0) >= 12) {
-      throw const ChatError('يمكن حفظ 12 مهمة مجدولة على الأكثر.');
+      throw ChatError(appSource.youCanSaveUpTo12Scheduled);
     }
     return tx.insert('scheduled_tasks', row);
   });
@@ -155,7 +161,7 @@ class ScheduledTaskStore {
             'enabled': task.enabled && following != null ? 1 : 0,
             'next': (following ?? task.next).millisecondsSinceEpoch,
             'last_run': now.millisecondsSinceEpoch,
-            'error': 'لم يكتمل آخر تشغيل للمهمة.',
+            'error': appSource.theLastRunDidNotComplete,
             'revision': task.revision + 1,
           },
           where: 'id = ? AND revision = ?',
@@ -224,7 +230,7 @@ class ScheduledRunner extends ChangeNotifier {
         if (task.target case final target?) {
           final key = keys().byId(target.keyId);
           if (key == null) {
-            error = 'مفتاح المهمة غير متاح. عدّل المهمة لاختيار مفتاح.';
+            error = appSource.theTaskKeyIsUnavailableEditThe;
           } else {
             try {
               final answer =
@@ -237,7 +243,7 @@ class ScheduledRunner extends ChangeNotifier {
               report = String.fromCharCodes(answer.text.runes.take(100000));
               if (!_disposed) onUsage?.call(target, answer);
             } catch (_) {
-              error = 'تعذّر إعداد التقرير المجدول.';
+              error = appSource.couldNotGenerateTheScheduledReport;
             }
           }
         }

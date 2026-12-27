@@ -9,6 +9,10 @@ import 'package:xml/xml.dart';
 import 'chat.dart';
 import 'data_tables.dart';
 
+import 'package:intl/intl.dart';
+
+import 'localization.dart';
+
 /// The largest picture the app sends.
 const maxImageBytes = 5 * 1024 * 1024;
 
@@ -18,8 +22,7 @@ const maxFileBytes = 10 * 1024 * 1024;
 /// The most extracted text stored locally. Large files are retrieved in chunks.
 const maxTextBytes = 2 * 1024 * 1024;
 
-const _unsupported =
-    'لا يمكن إرسال هذا النوع من الملفات. أرسل PDF أو Word (docx) أو Excel (xlsx) أو CSV أو ملفاً نصياً أو صورة.';
+final _unsupported = appSource.unsupportedFileTypeChoosePdfWordDocx;
 
 /// Opens the system file picker and reads the chosen file. Null when the
 /// user cancels.
@@ -31,7 +34,7 @@ Future<Attachment?> pickAttachment({bool imagesOnly = false}) async {
     if (file == null) return null;
     final size = await file.length();
     if (size != null && size > maxFileBytes) {
-      throw const ChatError('اختر ملفاً حجمه 10 ميغابايت أو أقل.');
+      throw ChatError(appSource.chooseAFileOf10MbOr);
     }
     final bytes = await file.readAsBytes();
     final input = (name: file.name, bytes: bytes);
@@ -57,12 +60,12 @@ Attachment _readPicked(({String name, Uint8List bytes}) input) =>
 Attachment readFile(String name, Uint8List bytes) {
   if (Attachment.imageMime(bytes) case final mime?) {
     if (bytes.length > maxImageBytes) {
-      throw const ChatError('اختر صورة حجمها 5 ميغابايت أو أقل.');
+      throw ChatError(appSource.chooseAnImageOf5MbOr);
     }
     return Attachment(bytes, mime, name: name);
   }
   if (bytes.length > maxFileBytes) {
-    throw const ChatError('اختر ملفاً حجمه 10 ميغابايت أو أقل.');
+    throw ChatError(appSource.chooseAFileOf10MbOr);
   }
   if (_starts(bytes, ascii.encode('%PDF-'))) {
     return Attachment(bytes, 'application/pdf', name: name);
@@ -71,30 +74,28 @@ Attachment readFile(String name, Uint8List bytes) {
       ? name.split('.').last.toLowerCase()
       : '';
   if (extension == 'xlsx' && !_starts(bytes, const [0x50, 0x4b, 3, 4])) {
-    throw const ChatError('تعذّرت قراءة ملف Excel (xlsx).');
+    throw ChatError(appSource.couldNotReadExcelXlsxFile);
   }
   final String text;
   if (_starts(bytes, const [0x50, 0x4b, 3, 4])) {
     if (extension == 'xlsx') {
       final workbook = utf8.encode(encodeWorkbook(readWorkbook(bytes)));
       if (workbook.length > maxTextBytes) {
-        throw const ChatError('بيانات Excel المستخرجة تتجاوز 2 ميغابايت.');
+        throw ChatError(appSource.extractedExcelDataExceeds2Mb);
       }
       return Attachment(workbook, workbookMime, name: name);
     }
-    if (extension != 'docx') throw const ChatError(_unsupported);
+    if (extension != 'docx') throw ChatError(_unsupported);
     text = wordText(bytes);
     if (text.trim().isEmpty) {
-      throw const ChatError('لم أجد نصاً في مستند Word.');
+      throw ChatError(appSource.noTextWasFoundInTheWord);
     }
   } else {
-    text = _plainText(bytes) ?? (throw const ChatError(_unsupported));
+    text = _plainText(bytes) ?? (throw ChatError(_unsupported));
   }
   final encoded = utf8.encode(text);
   if (encoded.length > maxTextBytes) {
-    throw const ChatError(
-      'نص الملف أطول من 2 ميغابايت. أرسل جزءاً منه أو لخّصه.',
-    );
+    throw ChatError(appSource.fileTextExceeds2MbSendAn);
   }
   if (extension == 'csv' || extension == 'tsv') {
     final rows = delimitedRows(
@@ -102,7 +103,7 @@ Attachment readFile(String name, Uint8List bytes) {
       delimiter: extension == 'tsv' ? '\t' : null,
     );
     if (rows.isEmpty) {
-      throw const ChatError('لم أجد بيانات قابلة للقراءة في الملف الجدولي.');
+      throw ChatError(appSource.noReadableTableDataWasFound);
     }
   }
   return Attachment(encoded, 'text/plain', name: name);
@@ -124,12 +125,14 @@ String wordText(Uint8List bytes) {
   final XmlDocument document;
   try {
     final entry = ZipDecoder().decodeBytes(bytes).findFile('word/document.xml');
-    if (entry == null) throw const ChatError('مستند Word تالف أو غير مدعوم.');
+    if (entry == null) {
+      throw ChatError(appSource.wordDocumentIsDamagedOrUnsupported);
+    }
     document = XmlDocument.parse(utf8.decode(entry.content));
   } on ChatError {
     rethrow;
   } catch (_) {
-    throw const ChatError('تعذّرت قراءة مستند Word.');
+    throw ChatError(appSource.couldNotReadWordDocument);
   }
   final lines = <String>[];
   for (final paragraph in document.findAllElements('w:p')) {
@@ -150,11 +153,21 @@ String wordText(Uint8List bytes) {
 }
 
 /// A file's size in Arabic units.
-String sizeLabel(int bytes) => switch (bytes) {
-  < 1024 => '$bytes بايت',
-  < 1024 * 1024 => '${(bytes / 1024).toStringAsFixed(0)} كيلوبايت',
-  _ => '${(bytes / 1024 / 1024).toStringAsFixed(1)} ميغابايت',
-};
+String sizeLabel(int bytes, {AppLocalizations? strings}) {
+  final labels = strings ?? appSource;
+  String number(num value, int fractionDigits) => strings == null
+      ? value.toStringAsFixed(fractionDigits)
+      : NumberFormat.decimalPatternDigits(
+          locale: labels.localeName,
+          decimalDigits: fractionDigits,
+        ).format(value);
+
+  return switch (bytes) {
+    < 1024 => labels.fileSizeBytes(number(bytes, 0)),
+    < 1024 * 1024 => labels.fileSizeKilobytes(number(bytes / 1024, 0)),
+    _ => labels.fileSizeMegabytes(number(bytes / (1024 * 1024), 1)),
+  };
+}
 
 /// What kind of file this is, in a word: PDF, Word, CSV, TXT…
 String kindLabel(Attachment file) {
@@ -162,7 +175,7 @@ String kindLabel(Attachment file) {
   final name = file.name ?? '';
   final extension = name.contains('.') ? name.split('.').last : '';
   if (extension.toLowerCase() == 'docx') return 'Word';
-  return extension.isEmpty ? 'نص' : extension.toUpperCase();
+  return extension.isEmpty ? appSource.text : extension.toUpperCase();
 }
 
 bool _starts(Uint8List bytes, List<int> signature) {

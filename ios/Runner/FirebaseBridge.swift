@@ -173,8 +173,10 @@ final class FirebaseBridge: NSObject, UNUserNotificationCenterDelegate, Messagin
         return
       }
       let content = UNMutableNotificationContent()
-      content.title = "MWAPI Chat"
-      content.body = "Firebase notification test"
+      content.title = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "MWAPI Chat"
+      content.body = Bundle.main.localizedString(
+        forKey: "MWAPIFirebaseNotificationTest", value: nil, table: "InfoPlist"
+      )
       content.sound = .default
       let request = UNNotificationRequest(
         identifier: UUID().uuidString, content: content, trigger: nil

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from lib/l10n/app_id.arb. -->
+<resources>
+    <string name="mwapi_app_name">"MWAPI Chat"</string>
+    <string name="mwapi_updates_channel">"Pembaruan MWAPI"</string>
+    <string name="mwapi_scheduled_tasks_channel">"Tugas terjadwal"</string>
+    <string name="mwapi_firebase_notification_test">"Uji notifikasi Firebase"</string>
+</resources>

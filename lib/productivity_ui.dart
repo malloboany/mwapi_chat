@@ -27,13 +27,13 @@ class _GeneratedFileCardState extends State<GeneratedFileCard> {
       );
       if (mounted && path != null) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(context.tr('تم حفظ الملف.'))));
+            .showSnackBar(SnackBar(content: Text(context.l10n.fileSaved)));
       }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(context.tr('تعذّر حفظ الملف.'))));
+        ).showSnackBar(SnackBar(content: Text(context.l10n.couldNotSaveFile)));
       }
     } finally {
       if (mounted) setState(() => saving = false);
@@ -51,11 +51,13 @@ class _GeneratedFileCardState extends State<GeneratedFileCard> {
         color: Theme.of(context).colorScheme.primary,
       ),
       title: Text(
-        widget.file.name ?? context.tr('ملف'),
+        widget.file.name ?? context.l10n.file,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
-      subtitle: Text(context.tr(sizeLabel(widget.file.bytes.length))),
+      subtitle: Text(
+        sizeLabel(widget.file.bytes.length, strings: context.l10n),
+      ),
       trailing: saving
           ? const SizedBox(
               width: 24,
@@ -63,7 +65,7 @@ class _GeneratedFileCardState extends State<GeneratedFileCard> {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : IconButton(
-              tooltip: context.tr('تنزيل الملف'),
+              tooltip: context.l10n.downloadFile,
               icon: const Icon(Icons.download_outlined),
               onPressed: save,
             ),
@@ -89,9 +91,13 @@ class CodeRunView extends StatelessWidget {
           color: run.succeeded ? colors.primary : colors.error,
         ),
         title: Text(
-          context.tr(run.succeeded ? 'تم تنفيذ الكود' : 'تعذّر تنفيذ الكود'),
+          context.tr(
+            run.succeeded
+                ? appSource.codeExecuted
+                : appSource.codeExecutionFailed,
+          ),
         ),
-        subtitle: Text(context.tr('Python · تنفيذ محلي')),
+        subtitle: Text(context.l10n.pythonLocalExecution),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -100,21 +106,21 @@ class CodeRunView extends StatelessWidget {
               spacing: 8,
               children: [
                 Text(
-                  context.tr('الكود'),
+                  context.l10n.code,
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
                 _value(run.code),
                 if (run.stdout.isNotEmpty) ...[
-                  Text(context.tr('مخرجات التنفيذ')),
+                  Text(context.l10n.executionOutput),
                   _value(run.stdout),
                 ],
                 if (run.result case final result?) ...[
-                  Text(context.tr('النتيجة')),
+                  Text(context.l10n.result),
                   _value(result),
                 ],
                 if (run.error case final error?) ...[
                   Text(
-                    context.tr('خطأ التنفيذ'),
+                    context.l10n.executionError,
                     style: TextStyle(color: colors.error),
                   ),
                   _value(error),

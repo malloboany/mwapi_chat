@@ -26,7 +26,11 @@ internal object MwapiNotifications {
     fun createChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(channel, "MWAPI updates", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(
+                    channel,
+                    context.getString(R.string.mwapi_updates_channel),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                )
             )
         }
     }
@@ -135,7 +139,11 @@ internal class FirebaseBridge(private val activity: Activity, messenger: BinaryM
                     "token" -> FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
                         if (task.isSuccessful) result.success(task.result) else result.error("fcm", "FCM token unavailable.", null)
                     }
-                    "testNotification" -> result.success(MwapiNotifications.show(activity, "MWAPI Chat", "Firebase notification test"))
+                    "testNotification" -> result.success(MwapiNotifications.show(
+                        activity,
+                        activity.getString(R.string.mwapi_app_name),
+                        activity.getString(R.string.mwapi_firebase_notification_test),
+                    ))
                     else -> result.notImplemented()
                 }
             } catch (_: Exception) {

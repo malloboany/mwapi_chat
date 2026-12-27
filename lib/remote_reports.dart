@@ -71,18 +71,16 @@ class ReportService {
       if (response.statusCode != 200) {
         await response.stream.listen(null).cancel();
         if (response.statusCode == 409) {
-          throw const ChatError('تغيّرت المهمة أو بلغ الخادم الحد الأقصى.');
+          throw ChatError(appSource.theTaskChangedOrTheServerReached);
         }
-        throw const ChatError(
-          'تعذّر الاتصال بخدمة التقارير. تحقّق من الرابط والرمز.',
-        );
+        throw ChatError(appSource.couldNotConnectToTheReportService);
       }
       var length = 0;
       final data = StringBuffer();
       final stream = response.stream.map((chunk) {
         length += chunk.length;
         if (length > 2 * 1024 * 1024) {
-          throw const ChatError('ردّ خدمة التقارير كبير جداً.');
+          throw ChatError(appSource.theReportServiceReturnedTooMuchData);
         }
         return chunk;
       });
@@ -126,7 +124,7 @@ class _RemoteReportsPageState extends State<RemoteReportsPage> {
     try {
       service = await ReportService.load(widget.client);
     } catch (_) {
-      failure = 'تعذّر قراءة اتصال خدمة التقارير.';
+      failure = appSource.couldNotReadTheReportServiceConnection;
     }
     if (!mounted) return;
     setState(() => busy = false);
@@ -146,7 +144,7 @@ class _RemoteReportsPageState extends State<RemoteReportsPage> {
         setState(
           () => failure = error is ChatError
               ? error.message
-              : 'تعذّر تحديث خدمة التقارير.',
+              : appSource.couldNotUpdateTheReportService,
         );
       }
     } finally {
@@ -194,7 +192,7 @@ class _RemoteReportsPageState extends State<RemoteReportsPage> {
         if (token == null ||
             token.isEmpty ||
             await Telemetry.call<bool>('notificationPermission') != true) {
-          throw const ChatError('تعذّر تفعيل إشعارات Firebase لهذا الجهاز.');
+          throw ChatError(appSource.couldNotEnableFirebaseNotificationsOnThis);
         }
         edited['push_token'] = token;
       }
@@ -208,16 +206,20 @@ class _RemoteReportsPageState extends State<RemoteReportsPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(dialog.tr('حذف «${task['title']}»؟')),
-        content: Text(dialog.tr('سيُحذف التقرير المحفوظ لهذه المهمة.')),
+        title: Text(
+          dialog.tr(
+            appSource.deleteNamedItemQuestion((task['title']).toString()),
+          ),
+        ),
+        content: Text(dialog.l10n.theSavedReportForThisTaskWill),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
-            child: Text(dialog.tr('إلغاء')),
+            child: Text(dialog.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: Text(dialog.tr('حذف')),
+            child: Text(dialog.l10n.delete),
           ),
         ],
       ),
@@ -259,11 +261,11 @@ class _RemoteReportsPageState extends State<RemoteReportsPage> {
                 body: report,
               ),
               icon: const Icon(Icons.bookmark_add_outlined),
-              label: Text(dialog.tr('حفظ في المفضلة')),
+              label: Text(dialog.l10n.saveToFavorites),
             ),
           TextButton(
             onPressed: () => Navigator.pop(dialog),
-            child: Text(dialog.tr('إغلاق')),
+            child: Text(dialog.l10n.close),
           ),
         ],
       ),
@@ -271,20 +273,20 @@ class _RemoteReportsPageState extends State<RemoteReportsPage> {
   });
 
   String statusLabel(Object? value) => switch (value) {
-    'ready' => 'أصبح التقرير المجدول جاهزاً.',
-    'running' => 'جارٍ تشغيل المهمة…',
-    'failed' => 'تعذّر إعداد التقرير المجدول.',
-    'interrupted' => 'لم يكتمل آخر تشغيل للمهمة.',
-    _ => 'لم تُشغّل المهمة بعد.',
+    'ready' => appSource.theScheduledReportIsReady,
+    'running' => appSource.runningTask,
+    'failed' => appSource.couldNotGenerateTheScheduledReport,
+    'interrupted' => appSource.theLastRunDidNotComplete,
+    _ => appSource.thisTaskHasNotRunYet,
   };
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(context.tr('تقارير الخادم')),
+      title: Text(context.l10n.serverReports),
       actions: [
         IconButton(
-          tooltip: context.tr('تحديث'),
+          tooltip: context.l10n.refresh,
           icon: const Icon(Icons.refresh),
           onPressed: busy || service == null ? null : reload,
         ),
@@ -297,11 +299,7 @@ class _RemoteReportsPageState extends State<RemoteReportsPage> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
-                context.tr(
-                  'يشغّل خادمك التقارير أثناء إغلاق التطبيق. تُحفظ البرومبتات والنتائج على الخادم.',
-                ),
-              ),
+              Text(context.l10n.yourServerRunsReportsWhileTheApp),
               if (service case final endpoint?)
                 Text(
                   endpoint.address.toString(),
@@ -313,11 +311,11 @@ class _RemoteReportsPageState extends State<RemoteReportsPage> {
                 children: [
                   OutlinedButton(
                     onPressed: busy ? null : connect,
-                    child: Text(context.tr('إعداد خدمة التقارير')),
+                    child: Text(context.l10n.configureReportService),
                   ),
                   FilledButton(
                     onPressed: busy || models.isEmpty ? null : () => edit(null),
-                    child: Text(context.tr('تقرير مجدول جديد')),
+                    child: Text(context.l10n.newScheduledReport),
                   ),
                 ],
               ),
@@ -334,7 +332,7 @@ class _RemoteReportsPageState extends State<RemoteReportsPage> {
                           ? DateTime.fromMillisecondsSinceEpoch(
                               (task['next'] as int) * 1000,
                             ).toLocal().toString().substring(0, 16)
-                          : context.tr('غير مفعّل'),
+                          : context.l10n.disabled,
                       context.tr(statusLabel(task['status'])),
                     ].join(' · '),
                   ),
@@ -346,11 +344,11 @@ class _RemoteReportsPageState extends State<RemoteReportsPage> {
                     itemBuilder: (context) => [
                       PopupMenuItem(
                         value: 'edit',
-                        child: Text(context.tr('تعديل')),
+                        child: Text(context.l10n.edit),
                       ),
                       PopupMenuItem(
                         value: 'delete',
-                        child: Text(context.tr('حذف')),
+                        child: Text(context.l10n.delete),
                       ),
                     ],
                   ),
@@ -397,7 +395,7 @@ class _ConnectionEditorState extends State<_ConnectionEditor> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.tr('إعداد خدمة التقارير')),
+    title: Text(context.l10n.configureReportService),
     scrollable: true,
     content: SizedBox(
       width: 480,
@@ -409,7 +407,7 @@ class _ConnectionEditorState extends State<_ConnectionEditor> {
             keyboardType: TextInputType.url,
             textDirection: TextDirection.ltr,
             decoration: InputDecoration(
-              labelText: context.tr('رابط خدمة التقارير عبر HTTPS'),
+              labelText: context.l10n.httpsReportServiceUrl,
             ),
           ),
           TextField(
@@ -418,19 +416,19 @@ class _ConnectionEditorState extends State<_ConnectionEditor> {
             autocorrect: false,
             enableSuggestions: false,
             decoration: InputDecoration(
-              labelText: context.tr('رمز خدمة التقارير'),
+              labelText: context.l10n.reportServiceToken,
             ),
           ),
-          if (invalid) Text(context.tr('أدخل رابط HTTPS ورمز اتصال صالحاً.')),
+          if (invalid) Text(context.l10n.enterAnHttpsUrlAndAValid),
         ],
       ),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('إلغاء')),
+        child: Text(context.l10n.cancel),
       ),
-      FilledButton(onPressed: save, child: Text(context.tr('اتصال'))),
+      FilledButton(onPressed: save, child: Text(context.l10n.connect)),
     ],
   );
 }
@@ -500,13 +498,11 @@ class _RemoteEditorState extends State<_RemoteEditor> {
 
   void save() {
     if (title.text.trim().isEmpty || prompt.text.trim().isEmpty) {
-      setState(
-        () => error = 'أكمل اسم المهمة والبرومبت والنموذج عند إعداد تقرير.',
-      );
+      setState(() => error = appSource.enterATaskNameAndProvideA);
       return;
     }
     if (enabled && !next.isAfter(DateTime.now())) {
-      setState(() => error = 'اختر موعداً في المستقبل أو أوقف المهمة.');
+      setState(() => error = appSource.chooseAFutureTimeOrDisableThe);
       return;
     }
     Navigator.pop(context, <String, dynamic>{
@@ -524,7 +520,9 @@ class _RemoteEditorState extends State<_RemoteEditor> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(
-      context.tr(widget.task == null ? 'تقرير مجدول جديد' : 'تعديل المهمة'),
+      context.tr(
+        widget.task == null ? appSource.newScheduledReport : appSource.editTask,
+      ),
     ),
     scrollable: true,
     content: SizedBox(
@@ -535,23 +533,19 @@ class _RemoteEditorState extends State<_RemoteEditor> {
           TextField(
             controller: title,
             maxLength: 80,
-            decoration: InputDecoration(labelText: context.tr('اسم المهمة')),
+            decoration: InputDecoration(labelText: context.l10n.taskName),
           ),
           TextField(
             controller: prompt,
             maxLength: 12000,
             minLines: 2,
             maxLines: 6,
-            decoration: InputDecoration(
-              labelText: context.tr('برومبت التقرير'),
-            ),
+            decoration: InputDecoration(labelText: context.l10n.reportPrompt),
           ),
           DropdownButtonFormField<String>(
             initialValue: model,
             isExpanded: true,
-            decoration: InputDecoration(
-              labelText: context.tr('اختيار النموذج'),
-            ),
+            decoration: InputDecoration(labelText: context.l10n.selectModel),
             items: [
               for (final id in widget.models)
                 DropdownMenuItem(
@@ -563,13 +557,13 @@ class _RemoteEditorState extends State<_RemoteEditor> {
           ),
           ListTile(
             leading: const Icon(Icons.event_outlined),
-            title: Text(context.tr('الموعد الأول')),
+            title: Text(context.l10n.firstRun),
             subtitle: Text(next.toLocal().toString().substring(0, 16)),
             onTap: schedule,
           ),
           DropdownButtonFormField<TaskRepeat>(
             initialValue: repeat,
-            decoration: InputDecoration(labelText: context.tr('التكرار')),
+            decoration: InputDecoration(labelText: context.l10n.repeat),
             items: [
               for (final interval in TaskRepeat.values)
                 DropdownMenuItem(
@@ -581,16 +575,14 @@ class _RemoteEditorState extends State<_RemoteEditor> {
           ),
           SwitchListTile(
             value: enabled,
-            title: Text(context.tr('مفعّلة')),
+            title: Text(context.l10n.onLabel),
             onChanged: (value) => setState(() => enabled = value),
           ),
           if (widget.pushAllowed)
             SwitchListTile(
               value: push,
-              title: Text(context.tr('إشعار عند اكتمال التقرير')),
-              subtitle: Text(
-                context.tr('يُرسل رمز الإشعار إلى خدمة التقارير لهذا الجهاز.'),
-              ),
+              title: Text(context.l10n.notifyWhenTheReportFinishes),
+              subtitle: Text(context.l10n.thisDeviceSNotificationTokenIsSent),
               onChanged: (value) => setState(() => push = value),
             ),
           if (error case final problem?) Text(context.tr(problem)),
@@ -600,9 +592,9 @@ class _RemoteEditorState extends State<_RemoteEditor> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('إلغاء')),
+        child: Text(context.l10n.cancel),
       ),
-      FilledButton(onPressed: save, child: Text(context.tr('حفظ'))),
+      FilledButton(onPressed: save, child: Text(context.l10n.save)),
     ],
   );
 }

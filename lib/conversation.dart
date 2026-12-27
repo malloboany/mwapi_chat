@@ -103,11 +103,11 @@ class _ConversationState extends State<Conversation>
     (task, success) {
       if (!mounted) return;
       final message = task.target == null
-          ? '${context.tr('حان موعد مهمة مجدولة.')} ${task.title}'
+          ? '${context.l10n.aScheduledTaskIsDue} ${task.title}'
           : context.tr(
               success
-                  ? 'أصبح التقرير المجدول جاهزاً.'
-                  : 'تعذّر إعداد التقرير المجدول.',
+                  ? appSource.theScheduledReportIsReady
+                  : appSource.couldNotGenerateTheScheduledReport,
             );
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
@@ -159,10 +159,10 @@ class _ConversationState extends State<Conversation>
   Completer<void>? replyAbort;
 
   String get webLabel => switch (webMode) {
-    WebMode.auto => 'ويب تلقائي',
-    WebMode.always => 'بحث دائم',
-    WebMode.research => 'بحث متعمّق',
-    WebMode.off => 'الويب متوقف',
+    WebMode.auto => appSource.autoWeb,
+    WebMode.always => appSource.alwaysSearch,
+    WebMode.research => appSource.deepResearch,
+    WebMode.off => appSource.webOff,
   };
   late String model = key.model;
   String? _error;
@@ -255,8 +255,8 @@ class _ConversationState extends State<Conversation>
 
   String voiceError(Object error) =>
       error is PlatformException && error.message != null
-      ? error.message!
-      : 'خدمة الصوت غير متاحة على هذا الجهاز.';
+      ? VoiceService.errorMessage(error.message)
+      : appSource.voiceServiceIsUnavailableOnThisDevice;
 
   Future<void> showVoiceSetupHelp() =>
       showVoiceSettings(context, failedLanguage: voiceSetupLanguage);
@@ -479,7 +479,7 @@ class _ConversationState extends State<Conversation>
     bool finished = false;
     final prose = spokenText(text);
     final message = prose.isEmpty && resume
-        ? context.tr('تم إعداد المحتوى.')
+        ? context.l10n.contentIsReady
         : text;
     final readingLanguage = context.preferences.readingLanguage;
     final language = readingLanguage == 'auto'
@@ -540,7 +540,7 @@ class _ConversationState extends State<Conversation>
         setState(() {
           loading = false;
           storageFailed = true;
-          error = 'تعذّر فتح سجل المحادثات على الجهاز.';
+          error = appSource.couldNotOpenConversationHistoryOnThis;
         });
       }
     }
@@ -615,7 +615,9 @@ class _ConversationState extends State<Conversation>
         (name, secret, gateway) async {
           // Read the keyring now: it may have changed since the form opened.
           if (ring.bySecret(secret, gateway: gateway) case final same?) {
-            throw ChatError('هذا المفتاح مضاف باسم «${same.name}».');
+            throw ChatError(
+              appSource.thisKeyIsAlreadySavedAs((same.name).toString()),
+            );
           }
           await widget.saveKeys(ring.add(name, secret, gateway: gateway));
         },
@@ -638,7 +640,9 @@ class _ConversationState extends State<Conversation>
       try {
         await widget.saveKeys(ring.select(choice));
       } catch (_) {
-        if (mounted) setState(() => error = 'تعذّر حفظ إعدادات البوابة.');
+        if (mounted) {
+          setState(() => error = appSource.couldNotSaveGatewaySettings);
+        }
       }
     }
   }
@@ -675,7 +679,7 @@ class _ConversationState extends State<Conversation>
     voicePrefix = '';
     draft.clear();
     error = home && storageFailed
-        ? 'تعذّر فتح سجل المحادثات على الجهاز.'
+        ? appSource.couldNotOpenConversationHistoryOnThis
         : null;
     model = key.model.isNotEmpty ? key.model : preferredModel(models);
   }
@@ -738,7 +742,9 @@ class _ConversationState extends State<Conversation>
       await follow(thread);
       if (focusIndex == null) scrollDown();
     } catch (_) {
-      if (mounted) setState(() => error = 'تعذّرت قراءة المحادثة.');
+      if (mounted) {
+        setState(() => error = appSource.couldNotReadTheConversation);
+      }
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -750,7 +756,7 @@ class _ConversationState extends State<Conversation>
     final use = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(dialog.tr('النص المستخرج')),
+        title: Text(dialog.l10n.extractedText),
         content: SizedBox(
           width: 500,
           child: SingleChildScrollView(
@@ -761,7 +767,7 @@ class _ConversationState extends State<Conversation>
                 if (text.contains('[…]') || text.contains('[illegible]')) ...[
                   Text(
                     dialog.tr(
-                      'تشير علامات عدم الوضوح إلى أجزاء تعذّرت قراءتها من المرفق.',
+                      appSource.unreadableMarkersIndicatePartsThatCouldNot,
                     ),
                     style: Theme.of(dialog).textTheme.bodySmall,
                   ),
@@ -778,15 +784,15 @@ class _ConversationState extends State<Conversation>
               await Clipboard.setData(ClipboardData(text: text));
               if (dialog.mounted) Navigator.pop(dialog);
             },
-            child: Text(dialog.tr('نسخ')),
+            child: Text(dialog.l10n.copy),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialog),
-            child: Text(dialog.tr('إغلاق')),
+            child: Text(dialog.l10n.close),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: Text(dialog.tr('استخدام')),
+            child: Text(dialog.l10n.use),
           ),
         ],
       ),
@@ -829,7 +835,7 @@ class _ConversationState extends State<Conversation>
       extractingText = true;
       replyAbort = abort;
       error = null;
-      replyStatus = 'جارٍ استخراج النص (OCR)…';
+      replyStatus = appSource.extractingTextOcr;
     });
     try {
       final text = await api.ocr(
@@ -845,7 +851,7 @@ class _ConversationState extends State<Conversation>
       if (!mounted || abort.isCompleted) return;
       setState(() => attachment = text);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('تم استخراج النص وإرفاقه.'))),
+        SnackBar(content: Text(context.l10n.textExtractedAndAttached)),
       );
     } on http.RequestAbortedException {
       // Keep the original file when OCR is cancelled.
@@ -854,7 +860,7 @@ class _ConversationState extends State<Conversation>
         setState(
           () => error = e is ChatError
               ? e.message
-              : 'تعذّر استخراج النص. اختر نموذجاً يدعم الرؤية.',
+              : appSource.couldNotExtractTextChooseAVision,
         );
       }
     } finally {
@@ -884,15 +890,13 @@ class _ConversationState extends State<Conversation>
                   children: [
                     ListTile(
                       leading: const Icon(Icons.photo_library_outlined),
-                      title: Text(context.tr('صورة من المعرض')),
+                      title: Text(context.l10n.photoFromGallery),
                       onTap: () => Navigator.pop(context, false),
                     ),
                     ListTile(
                       leading: const Icon(Icons.attach_file_rounded),
-                      title: Text(context.tr('ملف')),
-                      subtitle: Text(
-                        context.tr('PDF أو Word أو Excel أو CSV أو نص أو صورة'),
-                      ),
+                      title: Text(context.l10n.file),
+                      subtitle: Text(context.l10n.pdfWordExcelCsvTextOrImage),
                       onTap: () => Navigator.pop(context, true),
                     ),
                   ],
@@ -925,8 +929,8 @@ class _ConversationState extends State<Conversation>
           () => error = e is ChatError
               ? e.message
               : file
-              ? 'تعذّر فتح الملف من الجهاز.'
-              : 'تعذّر فتح الصورة من الجهاز.',
+              ? appSource.couldNotOpenTheFileOnThis
+              : appSource.couldNotOpenTheImageOnThis,
         );
       }
     } finally {
@@ -937,7 +941,7 @@ class _ConversationState extends State<Conversation>
   void useImageReference(Attachment file) {
     setState(() {
       if (!isImageReference(file)) {
-        error = 'اختر صورة PNG أو JPEG أو WebP بحجم 5 ميغابايت أو أقل.';
+        error = appSource.chooseAPngJpegOrWebpImage;
         return;
       }
       attachment = file;
@@ -956,7 +960,7 @@ class _ConversationState extends State<Conversation>
     );
     if (file == null) return null;
     if (await file.length() > maxImageBytes) {
-      throw const ChatError('اختر صورة حجمها 5 ميغابايت أو أقل.');
+      throw ChatError(appSource.chooseAnImageOf5MbOr);
     }
     return Attachment.fromBytes(await file.readAsBytes());
   }
@@ -1029,11 +1033,11 @@ class _ConversationState extends State<Conversation>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: Text(context.tr('إلغاء')),
+              child: Text(context.l10n.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: Text(context.tr('حذف')),
+              child: Text(context.l10n.delete),
             ),
           ],
         ),
@@ -1044,9 +1048,10 @@ class _ConversationState extends State<Conversation>
     closeDrawer();
     if (locked ||
         !await confirmDeletion(
-          title: 'حذف المحادثة؟',
-          message:
-              'سيتم حذف «${thread.title}» ومرفقاتها والردود المحفوظة نهائياً من السجل.',
+          title: appSource.deleteConversation,
+          message: appSource.andItsAttachmentsAndSavedRepliesWill(
+            (thread.title).toString(),
+          ),
         )) {
       return;
     }
@@ -1061,7 +1066,9 @@ class _ConversationState extends State<Conversation>
         if (current?.id == thread.id) resetConversation(home: true);
       });
     } catch (_) {
-      if (mounted) setState(() => error = 'تعذّر حذف المحادثة. حاول مجدداً.');
+      if (mounted) {
+        setState(() => error = appSource.couldNotDeleteTheConversationTryAgain);
+      }
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -1070,8 +1077,8 @@ class _ConversationState extends State<Conversation>
   Future<bool> deleteAllConversations() async {
     if (locked ||
         !await confirmDeletion(
-          title: 'حذف جميع المحادثات؟',
-          message: 'سيتم حذف كل المحادثات العامة ومحادثات جميع المشاريع مع ردودها ومرفقاتها. تبقى المشاريع وملفاتها والذاكرة والمفاتيح محفوظة.',
+          title: appSource.deleteAllConversations2,
+          message: appSource.allGeneralAndProjectConversationsRepliesAnd,
         )) {
       return false;
     }
@@ -1086,13 +1093,15 @@ class _ConversationState extends State<Conversation>
         resetConversation(home: true);
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('تم حذف جميع المحادثات.'))),
+        SnackBar(content: Text(context.l10n.allConversationsDeleted)),
       );
       return true;
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('تعذّر حذف سجل المحادثات.'))),
+          SnackBar(
+            content: Text(context.l10n.couldNotDeleteConversationHistory),
+          ),
         );
       }
       return false;
@@ -1134,7 +1143,9 @@ class _ConversationState extends State<Conversation>
         );
       }
     } catch (_) {
-      if (mounted) setState(() => error = 'تعذّر حفظ أو تحميل القوالب.');
+      if (mounted) {
+        setState(() => error = appSource.couldNotSaveOrLoadTemplates);
+      }
     }
   }
 
@@ -1145,7 +1156,7 @@ class _ConversationState extends State<Conversation>
     final private = temporary;
     void checkSession() {
       if (!mounted || generation != conversationGeneration) {
-        throw const ChatError('تم إغلاق المحادثة.');
+        throw ChatError(appSource.theConversationWasClosed);
       }
     }
 
@@ -1216,24 +1227,30 @@ class _ConversationState extends State<Conversation>
         context: context,
         builder: (dialog) => AlertDialog(
           title: Text(
-            dialog.tr(regenerate ? 'إعادة توليد الرد؟' : 'إنشاء فرع هنا؟'),
+            dialog.tr(
+              regenerate
+                  ? appSource.regenerateReply
+                  : appSource.branchFromHere2,
+            ),
           ),
           content: Text(
             dialog.tr(
               regenerate
-                  ? 'سيُنشئ التطبيق فرعاً جديداً قبل هذا الرد ويطلب من النموذج إجابة جديدة. يبقى الرد الأصلي في المحادثة الأصلية.'
-                  : 'سيُنشئ التطبيق محادثة منفصلة فيها الرسائل حتى هذه الرسالة، لتتابع منها. تبقى المحادثة الأصلية في السجل.',
+                  ? appSource.startANewBranchBeforeThisReply
+                  : appSource.continueInASeparateChatContainingThe,
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog, false),
-              child: Text(dialog.tr('إلغاء')),
+              child: Text(dialog.l10n.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialog, true),
               child: Text(
-                dialog.tr(regenerate ? 'إعادة التوليد' : 'إنشاء فرع'),
+                dialog.tr(
+                  regenerate ? appSource.regenerate : appSource.createBranch,
+                ),
               ),
             ),
           ],
@@ -1275,7 +1292,9 @@ class _ConversationState extends State<Conversation>
       scrollDown();
       if (regenerate) await send();
     } catch (_) {
-      if (mounted) setState(() => error = 'تعذّر إنشاء فرع المحادثة.');
+      if (mounted) {
+        setState(() => error = appSource.couldNotCreateConversationBranch);
+      }
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -1296,7 +1315,7 @@ class _ConversationState extends State<Conversation>
     final approved = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(dialog.tr('السماح باستدعاء أداة MCP؟')),
+        title: Text(dialog.l10n.allowMcpToolCall),
         content: SizedBox(
           width: 500,
           child: SingleChildScrollView(
@@ -1306,11 +1325,7 @@ class _ConversationState extends State<Conversation>
               children: [
                 Text('${server.name} · ${server.endpoint?.host ?? ""}'),
                 Text(tool, style: Theme.of(dialog).textTheme.titleMedium),
-                Text(
-                  dialog.tr(
-                    'ستُرسل البيانات التالية إلى الخادم وقد تنفذ الأداة إجراءً خارج التطبيق.',
-                  ),
-                ),
+                Text(dialog.l10n.theFollowingDataWillBeSentTo),
                 SelectableText(encoded),
               ],
             ),
@@ -1319,11 +1334,11 @@ class _ConversationState extends State<Conversation>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
-            child: Text(dialog.tr('إلغاء')),
+            child: Text(dialog.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: Text(dialog.tr('سماح')),
+            child: Text(dialog.l10n.allow),
           ),
         ],
       ),
@@ -1362,7 +1377,7 @@ class _ConversationState extends State<Conversation>
         await openThread(hit.thread, turnId: hit.turnId);
       }
     } catch (_) {
-      if (mounted) setState(() => error = 'تعذّر البحث في المحادثات.');
+      if (mounted) setState(() => error = appSource.couldNotSearchChats);
     }
   }
 
@@ -1428,7 +1443,7 @@ class _ConversationState extends State<Conversation>
         await openThread(thread, turnId: item!.turnId);
       }
     } catch (_) {
-      if (mounted) setState(() => error = 'تعذّر فتح المفضلة.');
+      if (mounted) setState(() => error = appSource.couldNotOpenFavorites);
     }
   }
 
@@ -1457,22 +1472,24 @@ class _ConversationState extends State<Conversation>
         title: thread.title,
         body: turn.text.isNotEmpty
             ? turn.text
-            : turn.attachment?.name ?? context.tr('ملف'),
+            : turn.attachment?.name ?? context.l10n.file,
         threadId: thread.id,
         turnId: id,
       );
     } catch (_) {
-      if (mounted) setState(() => error = 'تعذّر حفظ العنصر.');
+      if (mounted) setState(() => error = appSource.couldNotSaveTheItem);
     }
   }
 
   Future<void> exportCurrent() => showConversationExport(
     context,
-    current?.title ?? context.tr('محادثة مؤقتة'),
+    current?.title ?? context.l10n.temporaryChat,
     [
       for (final turn in turns)
         (
-          label: context.tr(turn.role == 'user' ? 'أنت' : 'المساعد'),
+          label: context.tr(
+            turn.role == 'user' ? appSource.you : appSource.assistant,
+          ),
           turn: turn,
         ),
     ],
@@ -1498,7 +1515,7 @@ class _ConversationState extends State<Conversation>
         unawaited(checkBudgets());
       }
     } catch (_) {
-      if (mounted) setState(() => error = 'تعذّر جلب بيانات الاستخدام.');
+      if (mounted) setState(() => error = appSource.couldNotLoadUsageData);
     }
   }
 
@@ -1544,7 +1561,7 @@ class _ConversationState extends State<Conversation>
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  '${context.tr('بلغ المفتاح حد الميزانية اليومية.')} ${selected.name} · ${cost.toStringAsFixed(2)} USD',
+                  '${context.l10n.aKeyReachedItsDailyBudget} ${selected.name} · ${cost.toStringAsFixed(2)} USD',
                 ),
               ),
             );
@@ -1565,9 +1582,13 @@ class _ConversationState extends State<Conversation>
       if (!mounted) return;
       await scheduleRunner.check();
       if (!refreshNotifications || !mounted) return;
-      final body = context.tr('حان موعد مهمة مجدولة. افتح التطبيق لمتابعتها.');
+      final strings = context.l10n;
       for (final task in await store.list()) {
-        await TaskNotifications.schedule(task, 'MWAPI Chat', body);
+        await TaskNotifications.schedule(
+          task,
+          strings.appTitle,
+          strings.aScheduledTaskIsDueOpenThe,
+        );
       }
     } catch (_) {
       // Settings and the task list expose failures when the user manages tasks.
@@ -1664,7 +1685,7 @@ class _ConversationState extends State<Conversation>
           children: [
             ListTile(
               leading: const Icon(Icons.chat_bubble_outline),
-              title: Text(context.tr('المحادثات العامة')),
+              title: Text(context.l10n.generalConversations),
               onTap: () => Navigator.pop(context, -1),
             ),
             for (final project in projects)
@@ -1684,7 +1705,9 @@ class _ConversationState extends State<Conversation>
       if (mounted) setState(() => projectId = id);
       await refreshWorkspace();
     } catch (_) {
-      if (mounted) setState(() => error = 'تعذّر نقل المحادثة.');
+      if (mounted) {
+        setState(() => error = appSource.couldNotMoveTheConversation);
+      }
     }
   }
 
@@ -1736,23 +1759,23 @@ class _ConversationState extends State<Conversation>
               for (final (mode, title, subtitle) in [
                 (
                   WebMode.auto,
-                  'بحث تلقائي',
-                  'يبحث عندما يحتاج معلومات حديثة. قد يرسل كلمات البحث إلى محرك البحث.',
+                  appSource.automaticSearch,
+                  appSource.searchesWhenCurrentInformationIsNeededSearch,
                 ),
                 (
                   WebMode.always,
-                  'بحث دائماً',
-                  'اطلب البحث لكل رسالة، وقد تُرسل كلمات السؤال إلى محرك البحث.',
+                  appSource.alwaysSearchMode,
+                  appSource.searchOnEveryMessageQuestionTermsMay,
                 ),
                 (
                   WebMode.research,
-                  'بحث متعمّق · Deep Research',
-                  'يخطط لعدة محاور عامة، يبحث ويقرأ المصادر ثم يكتب تقريراً موثّقاً. يحتاج وقتاً وطلبين للنموذج على الأقل.',
+                  appSource.deepResearch2,
+                  appSource.plansSeveralTopicsSearchesAndReadsSources,
                 ),
                 (
                   WebMode.off,
-                  'إيقاف الويب',
-                  'الإجابة دون استخدام أدوات البحث والتصفح.',
+                  appSource.turnWebOff,
+                  appSource.answerWithoutWebSearchOrBrowsingTools,
                 ),
               ])
                 ListTile(
@@ -1768,12 +1791,12 @@ class _ConversationState extends State<Conversation>
               if (widget.saveBraveKey != null)
                 ListTile(
                   leading: const Icon(Icons.manage_search),
-                  title: Text(context.tr('محرك البحث')),
+                  title: Text(context.l10n.searchEngine),
                   subtitle: Text(
                     context.tr(
                       (widget.braveKey ?? '').isEmpty
-                          ? 'تلقائي · DuckDuckGo وBing'
-                          : 'Brave Search API',
+                          ? appSource.automaticDuckduckgoAndBing
+                          : appSource.braveSearchApi,
                     ),
                   ),
                   onTap: () => Navigator.pop(context, 'provider'),
@@ -1792,7 +1815,9 @@ class _ConversationState extends State<Conversation>
         await widget.saveWebMode?.call(mode);
         if (mounted) setState(() => webMode = mode);
       } catch (_) {
-        if (mounted) setState(() => error = 'تعذّر حفظ إعداد البحث.');
+        if (mounted) {
+          setState(() => error = appSource.couldNotSaveSearchSettings);
+        }
       }
     }
   }
@@ -1804,13 +1829,13 @@ class _ConversationState extends State<Conversation>
     );
     if (!mounted || value == null) return;
     if (value.isNotEmpty && !isValidKey(value)) {
-      setState(() => error = 'مفتاح البحث يحتوي على أحرف غير صالحة.');
+      setState(() => error = appSource.searchKeyContainsInvalidCharacters);
       return;
     }
     try {
       await widget.saveBraveKey?.call(value.isEmpty ? null : value);
     } catch (_) {
-      if (mounted) setState(() => error = 'تعذّر حفظ مفتاح البحث.');
+      if (mounted) setState(() => error = appSource.couldNotSaveTheSearchKey);
     }
   }
 
@@ -1833,20 +1858,21 @@ class _ConversationState extends State<Conversation>
     return await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: Text(context.tr('متابعة المحادثة مع بوابة أخرى؟')),
+            title: Text(context.l10n.continueWithAnotherGateway),
             content: Text(
-              context.tr(
-                'سيُرسل سياق المحادثة الحالي إلى ${key.gateway.name} (${key.gateway.baseUrl}).',
+              context.l10n.theCurrentConversationContextWillBeSent(
+                (key.gateway.name).toString(),
+                (key.gateway.baseUrl).toString(),
               ),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: Text(context.tr('إلغاء')),
+                child: Text(context.l10n.cancel),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: Text(context.tr('متابعة')),
+                child: Text(context.l10n.continueLabel),
               ),
             ],
           ),
@@ -1867,10 +1893,14 @@ class _ConversationState extends State<Conversation>
           .toList();
       if (!temporary && activeAssistant?.mcp != false && available.isNotEmpty) {
         tools = McpToolSet(approveMcp);
-        if (mounted) setState(() => replyStatus = 'جارٍ اكتشاف أدوات MCP…');
+        if (mounted) {
+          setState(() => replyStatus = appSource.discoveringMcpTools);
+        }
         await tools.connect(widget.client, available, abort: abort.future);
         if (mounted && tools.failures.isNotEmpty) {
-          setState(() => replyStatus = 'تعذّر الاتصال ببعض خوادم MCP.');
+          setState(
+            () => replyStatus = appSource.someMcpServersCouldNotBeReached,
+          );
         }
       }
       final replySettings = await replyContext(
@@ -1921,14 +1951,17 @@ class _ConversationState extends State<Conversation>
         onFallback: () {
           if (!temporary) Telemetry.event('model_fallback');
           if (mounted) {
-            setState(() => replyStatus = 'جارٍ التبديل إلى نموذج بديل…');
+            setState(
+              () => replyStatus = appSource.switchingToAnAlternativeModel,
+            );
           }
         },
       );
       final notices = [
         if (result.notice != null) result.notice!,
-        if (selected != model) 'النموذج المستخدم: $model',
-        if (tools?.failures.isNotEmpty == true) 'تعذّر الاتصال ببعض خوادم MCP.',
+        if (selected != model) appSource.modelUsed((model).toString()),
+        if (tools?.failures.isNotEmpty == true)
+          appSource.someMcpServersCouldNotBeReached,
       ];
       if (notices.isEmpty) return result;
       return Turn(
@@ -1981,11 +2014,11 @@ class _ConversationState extends State<Conversation>
       final reference = awaitingReply ? turns.last.attachment : attachment;
       final String? problem;
       if (prompt.trim().isEmpty) {
-        problem = 'اكتب وصفاً للصورة أو التعديل.';
+        problem = appSource.describeTheImageOrEdit;
       } else if (reference != null && !canEditImage) {
-        problem = 'اختر نموذج GPT Image لتعديل صورة مرجعية.';
+        problem = appSource.chooseAGptImageModelToEdit;
       } else if (reference != null && !isImageReference(reference)) {
-        problem = 'اختر صورة PNG أو JPEG أو WebP بحجم 5 ميغابايت أو أقل.';
+        problem = appSource.chooseAPngJpegOrWebpImage;
       } else {
         problem = null;
       }
@@ -2037,7 +2070,7 @@ class _ConversationState extends State<Conversation>
           final abort = Completer<void>();
           setState(() {
             replyAbort = abort;
-            replyStatus = 'جارٍ استخراج النص (OCR)…';
+            replyStatus = appSource.extractingTextOcr;
           });
           final transcript = await api.ocr(
             model,
@@ -2103,20 +2136,22 @@ class _ConversationState extends State<Conversation>
           replyAbort = null;
         });
         if (partial.trim().isEmpty && (!voiceInterrupted || !awaitingReply)) {
-          setState(() => error = 'تم إيقاف الرد. يمكنك إعادة طلبه.');
+          setState(() => error = appSource.replyStoppedYouCanRetryIt);
         } else {
           unsavedReply = Turn(
             'assistant',
             partial,
             notice: voiceInterrupted
-                ? 'تمت مقاطعة الرد الصوتي.'
-                : 'تم إيقاف الرد قبل اكتماله.',
+                ? appSource.voiceReplyInterrupted
+                : appSource.replyStoppedBeforeCompletion,
           );
           try {
             await append(unsavedReply!);
             unsavedReply = null;
           } catch (_) {
-            if (mounted) setState(() => error = 'تعذّر حفظ الرد الجزئي.');
+            if (mounted) {
+              setState(() => error = appSource.couldNotSaveThePartialReply);
+            }
           }
         }
       }
@@ -2126,7 +2161,7 @@ class _ConversationState extends State<Conversation>
         setState(
           () => error = e is ChatError
               ? e.message
-              : 'تعذّر إكمال العملية. حاول مجدداً.',
+              : appSource.couldNotCompleteTheOperationTryAgain,
         );
       }
     } finally {
@@ -2151,7 +2186,7 @@ class _ConversationState extends State<Conversation>
     } else if (voiceMode && completedReply != null && liveSpeech != null) {
       final playback = playbackGeneration;
       final text = spokenText(completedReply.text).isEmpty
-          ? context.tr('تم إعداد المحتوى.')
+          ? context.l10n.contentIsReady
           : completedReply.text;
       queueLiveSpeech(text, complete: true);
       await speechDrain;
@@ -2248,31 +2283,31 @@ class _ConversationState extends State<Conversation>
     ListTile(
       dense: true,
       leading: const Icon(Icons.add_rounded),
-      title: Text(context.tr('محادثة جديدة')),
+      title: Text(context.l10n.newChat),
       onTap: busy || storageFailed ? null : () => startChat(),
     ),
     ListTile(
       dense: true,
       leading: const Icon(Icons.visibility_off_outlined),
-      title: Text(context.tr('محادثة مؤقتة · Incognito')),
+      title: Text(context.l10n.temporaryChatIncognito),
       onTap: busy ? null : () => startChat(privateChat: true),
     ),
     ListTile(
       dense: true,
       leading: const Icon(Icons.compare_arrows),
-      title: Text(context.tr('مقارنة النماذج')),
+      title: Text(context.l10n.compareModels),
       onTap: busy ? null : openComparison,
     ),
     ListTile(
       dense: true,
       leading: const Icon(Icons.bookmark_outline),
-      title: Text(context.tr('المفضلة')),
+      title: Text(context.l10n.favorites),
       onTap: busy || storageFailed ? null : openFavorites,
     ),
     ListTile(
       dense: true,
       leading: const Icon(Icons.bar_chart_outlined),
-      title: Text(context.tr('لوحة الاستخدام والميزانية')),
+      title: Text(context.l10n.usageAndBudgets),
       onTap: busy || storageFailed ? null : openUsageDashboard,
     ),
     for (final assistant in widget.assistantConfig.assistants)
@@ -2285,7 +2320,7 @@ class _ConversationState extends State<Conversation>
     ListTile(
       dense: true,
       leading: const Icon(Icons.event_repeat_outlined),
-      title: Text(context.tr('المهام المجدولة')),
+      title: Text(context.l10n.scheduledTasks),
       onTap: busy || storageFailed ? null : openScheduledTasks,
     ),
   ];
@@ -2298,12 +2333,12 @@ class _ConversationState extends State<Conversation>
         children: [
           Expanded(
             child: Text(
-              context.tr('المشاريع'),
+              context.l10n.projects,
               style: theme.textTheme.titleMedium,
             ),
           ),
           IconButton(
-            tooltip: context.tr('مشروع جديد'),
+            tooltip: context.l10n.newProject,
             icon: const Icon(Icons.create_new_folder_outlined),
             onPressed: busy || storageFailed ? null : () => editProject(null),
           ),
@@ -2313,7 +2348,7 @@ class _ConversationState extends State<Conversation>
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Text(
-            context.tr('لا توجد مشاريع بعد.'),
+            context.l10n.noProjectsYet,
             style: TextStyle(color: colors.onSurfaceVariant),
           ),
         ),
@@ -2332,14 +2367,16 @@ class _ConversationState extends State<Conversation>
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
-                tooltip: context.tr('محادثة مؤقتة في ${project.name}'),
+                tooltip: context.l10n.temporaryChatIn(
+                  (project.name).toString(),
+                ),
                 icon: const Icon(Icons.visibility_off_outlined),
                 onPressed: busy
                     ? null
                     : () => startChat(project: project.id, privateChat: true),
               ),
               IconButton(
-                tooltip: context.tr('محادثة جديدة في ${project.name}'),
+                tooltip: context.l10n.newChatIn((project.name).toString()),
                 icon: const Icon(Icons.chat_bubble_outline_rounded),
                 onPressed: busy ? null : () => startChat(project: project.id),
               ),
@@ -2354,7 +2391,7 @@ class _ConversationState extends State<Conversation>
         onPressed: busy || storageFailed ? null : () => startChat(),
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
         icon: const Icon(Icons.add_rounded),
-        label: Text(context.tr('محادثة جديدة')),
+        label: Text(context.l10n.newChat),
       );
 
   List<Widget> historyItems(BuildContext context, {required bool busy}) {
@@ -2365,12 +2402,12 @@ class _ConversationState extends State<Conversation>
         children: [
           Expanded(
             child: Text(
-              context.tr('سجل المحادثات'),
+              context.l10n.conversationHistory,
               style: theme.textTheme.titleMedium,
             ),
           ),
           IconButton(
-            tooltip: context.tr('البحث في المحادثات'),
+            tooltip: context.l10n.chatSearch,
             onPressed: busy || storageFailed ? null : openChatSearch,
             icon: const Icon(Icons.search),
           ),
@@ -2380,7 +2417,7 @@ class _ConversationState extends State<Conversation>
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Text(
-            context.tr('لا توجد محادثات محفوظة بعد.'),
+            context.l10n.noSavedConversationsYet,
             style: TextStyle(color: colors.onSurfaceVariant),
           ),
         ),
@@ -2398,13 +2435,13 @@ class _ConversationState extends State<Conversation>
           subtitle: thread.projectId == null
               ? null
               : Text(
-                  projectName(thread.projectId) ?? context.tr('مشروع'),
+                  projectName(thread.projectId) ?? context.l10n.project,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
           onTap: busy ? null : () => openThread(thread),
           trailing: IconButton(
-            tooltip: context.tr('حذف ${thread.title}'),
+            tooltip: context.l10n.deleteNamedItem((thread.title).toString()),
             icon: const Icon(Icons.delete_outline_rounded),
             onPressed: locked ? null : () => deleteConversation(thread),
           ),
@@ -2413,19 +2450,25 @@ class _ConversationState extends State<Conversation>
   }
 
   Widget voiceLanguageMenu() => PopupMenuButton<String>(
-    tooltip: context.tr('لغة التحدث'),
+    tooltip: context.l10n.speakingLanguage,
     initialValue: voiceLanguage,
     onSelected: (language) => savePreferences(
       context,
       context.preferences.copyWith(dictationLanguage: language),
     ),
     itemBuilder: (_) => [
-      PopupMenuItem(value: 'ar-SY', child: Text(context.tr('العربية'))),
-      const PopupMenuItem(value: 'en-US', child: Text('English')),
+      PopupMenuItem(value: 'ar-SY', child: Text(context.l10n.arabic)),
+      PopupMenuItem(value: 'en-US', child: Text(appSource.english2)),
     ],
     child: Padding(
       padding: const EdgeInsets.all(12),
-      child: Text(context.tr(voiceLanguage == 'ar-SY' ? 'عربي' : 'EN')),
+      child: Text(
+        context.tr(
+          voiceLanguage == 'ar-SY'
+              ? appSource.arabicShort
+              : appSource.englishShort,
+        ),
+      ),
     ),
   );
 
@@ -2442,16 +2485,16 @@ class _ConversationState extends State<Conversation>
           temporary: temporary,
           active: active,
           status: resumeAfterInterrupt
-              ? 'جارٍ إيقاف الرد…'
+              ? appSource.stoppingTheReply
               : speaking
-              ? 'جارٍ قراءة الإجابة…'
+              ? appSource.readingTheReply
               : listening
-              ? 'جارٍ الاستماع…'
+              ? appSource.listening
               : active
-              ? 'بانتظار الرد…'
+              ? appSource.waitingForReply
               : awaitingReply
-              ? 'إعادة طلب الرد'
-              : 'اضغط الميكروفون لتبدأ',
+              ? appSource.retryReply
+              : appSource.tapTheMicrophoneToStart,
           error: error,
           languageMenu: voiceLanguageMenu(),
           onBack: closeVoiceScreen,
@@ -2489,34 +2532,36 @@ class _ConversationState extends State<Conversation>
           shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
           title: Text(
             onHome
-                ? 'MWAPI Chat'
+                ? context.l10n.appTitle
                 : temporary
                 ? (activeProject == null
-                      ? context.tr('محادثة مؤقتة')
-                      : context.tr('محادثة مؤقتة · ${activeProject!.name}'))
+                      ? context.l10n.temporaryChat
+                      : context.l10n.temporaryChatForProject(
+                          (activeProject!.name).toString(),
+                        ))
                 : current?.title ??
                       activeAssistant?.name ??
                       activeProject?.name ??
-                      context.tr('محادثة جديدة'),
+                      context.l10n.newChat,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
             if (!onHome)
               IconButton(
-                tooltip: context.tr('الرئيسية'),
+                tooltip: context.l10n.home,
                 icon: const Icon(Icons.home_outlined),
                 onPressed: busy ? null : showHome,
               ),
             if (onHome)
               IconButton(
-                tooltip: context.tr('الإعدادات'),
+                tooltip: context.l10n.settings,
                 icon: const Icon(Icons.settings_outlined),
                 onPressed: locked ? null : openSettings,
               )
             else
               PopupMenuButton<VoidCallback>(
-                tooltip: context.tr('المزيد'),
+                tooltip: context.l10n.more,
                 onSelected: (action) => action(),
                 itemBuilder: (_) => [
                   if (!imaging)
@@ -2528,36 +2573,36 @@ class _ConversationState extends State<Conversation>
                   PopupMenuItem(
                     enabled: !busy,
                     value: () => openPromptLibrary(insert: true),
-                    child: Text(context.tr('مكتبة البرومبتات')),
+                    child: Text(context.l10n.promptLibrary),
                   ),
                   if (widget.assistantConfig.smartRouting && !imaging)
                     PopupMenuItem(
                       enabled: !busy,
                       value: openAssistantSettings,
-                      child: Text(context.tr('توجيه ذكي')),
+                      child: Text(context.l10n.smartRouting),
                     ),
                   if (turns.isNotEmpty)
                     PopupMenuItem(
                       enabled: !busy,
                       value: exportCurrent,
-                      child: Text(context.tr('تصدير المحادثة')),
+                      child: Text(context.l10n.exportConversation),
                     ),
                   if (current != null && projects.isNotEmpty)
                     PopupMenuItem(
                       enabled: !busy,
                       value: moveConversation,
-                      child: Text(context.tr('نقل المحادثة إلى مشروع')),
+                      child: Text(context.l10n.moveConversationToProject),
                     ),
                   if (activeProject != null)
                     PopupMenuItem(
                       enabled: !busy,
                       value: () => editProject(activeProject),
-                      child: Text(context.tr('إعدادات المشروع')),
+                      child: Text(context.l10n.projectSettings),
                     ),
                   PopupMenuItem(
                     enabled: !locked,
                     value: openSettings,
-                    child: Text(context.tr('الإعدادات')),
+                    child: Text(context.l10n.settings),
                   ),
                 ],
               ),
@@ -2577,7 +2622,7 @@ class _ConversationState extends State<Conversation>
                                 ? Icons.image_outlined
                                 : Icons.auto_awesome_outlined,
                             label: model.isEmpty
-                                ? context.tr('اختيار النموذج')
+                                ? context.l10n.selectModel
                                 : model,
                             onPressed: busy ? null : selectModel,
                           ),
@@ -2589,8 +2634,8 @@ class _ConversationState extends State<Conversation>
                             isSelected: temporary,
                             tooltip: context.tr(
                               temporary
-                                  ? 'إيقاف المحادثة المؤقتة'
-                                  : 'تحويل إلى محادثة مؤقتة',
+                                  ? appSource.switchToRegularChat
+                                  : appSource.switchToTemporaryChat,
                             ),
                             icon: const Icon(Icons.visibility_off_outlined),
                             selectedIcon: const Icon(Icons.visibility_off),
@@ -2631,7 +2676,7 @@ class _ConversationState extends State<Conversation>
                             ),
                           ),
                           Text(
-                            context.tr('المحادثات'),
+                            context.l10n.conversations,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: Colors.white70,
                             ),
@@ -2705,9 +2750,9 @@ class _ConversationState extends State<Conversation>
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    context.tr(
-                                      'محادثة مؤقتة. تُحذف عند العودة للرئيسية أو فتح محادثة أخرى أو إغلاق التطبيق. الذاكرة معطّلة والطلبات تصل إلى بوابة الـAPI المختارة.',
-                                    ),
+                                    context
+                                        .l10n
+                                        .temporaryChatItIsDiscardedWhenYou,
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: colors.onSecondaryContainer,
                                     ),
@@ -2720,7 +2765,7 @@ class _ConversationState extends State<Conversation>
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                             child: Text(
-                              '${context.tr('تعذّر جلب النماذج.')} ${context.tr(modelError!)}',
+                              '${context.l10n.couldNotLoadModels} ${context.tr(modelError!)}',
                               style: TextStyle(color: colors.error),
                             ),
                           ),
@@ -2748,14 +2793,14 @@ class _ConversationState extends State<Conversation>
                                   child: Text(
                                     context.tr(
                                       listening
-                                          ? 'جارٍ الاستماع…'
-                                          : 'جارٍ قراءة الإجابة…',
+                                          ? appSource.listening
+                                          : appSource.readingTheReply,
                                     ),
                                   ),
                                 ),
                                 voiceLanguageMenu(),
                                 IconButton(
-                                  tooltip: context.tr('إيقاف الصوت'),
+                                  tooltip: context.l10n.stopVoice,
                                   icon: const Icon(Icons.stop_circle_outlined),
                                   onPressed: endVoiceMode,
                                 ),
@@ -2808,7 +2853,9 @@ class _ConversationState extends State<Conversation>
                                     onPressed: showVoiceSetupHelp,
                                     icon: const Icon(Icons.settings_outlined),
                                     label: Text(
-                                      context.tr('إعداد الصوت وتحميل اللغة'),
+                                      context
+                                          .l10n
+                                          .voiceSetupAndLanguageDownloads,
                                     ),
                                   ),
                               ],
@@ -2829,11 +2876,11 @@ class _ConversationState extends State<Conversation>
                               label: Text(
                                 working
                                     ? (imaging
-                                          ? context.tr('جارٍ توليد الصورة…')
-                                          : '${context.tr(replyStatus ?? 'بانتظار الرد…')}${replyAbort != null ? ' · ${context.tr('إيقاف')}' : ''}')
+                                          ? context.l10n.generatingImage
+                                          : '${context.tr(replyStatus ?? appSource.waitingForReply)}${replyAbort != null ? ' · ${context.l10n.stop}' : ''}')
                                     : unsavedReply != null
-                                    ? context.tr('إعادة حفظ الرد')
-                                    : context.tr('إعادة طلب الرد'),
+                                    ? context.l10n.retrySavingReply
+                                    : context.l10n.retryReply,
                               ),
                             ),
                           ),
@@ -2846,7 +2893,7 @@ class _ConversationState extends State<Conversation>
                           TextButton.icon(
                             onPressed: () => send(streaming: false),
                             icon: const Icon(Icons.refresh),
-                            label: Text(context.tr('إعادة طلب الرد بدون بث')),
+                            label: Text(context.l10n.retryWithoutStreaming),
                           ),
                         if (!awaitingReply &&
                             (!storageFailed || temporary) &&
@@ -2870,8 +2917,8 @@ class _ConversationState extends State<Conversation>
                                 ),
                                 label: Text(
                                   extractingText
-                                      ? '${context.tr(replyStatus ?? 'جارٍ استخراج النص (OCR)…')} · ${context.tr('إيقاف')}'
-                                      : context.tr('استخراج النص (OCR)'),
+                                      ? '${context.tr(replyStatus ?? appSource.extractingTextOcr)} · ${context.l10n.stop}'
+                                      : context.l10n.extractTextOcr,
                                   textAlign: TextAlign.center,
                                 ),
                               ),
@@ -2927,9 +2974,8 @@ class _ConversationState extends State<Conversation>
                                             top: file.isImage ? 2 : 4,
                                             end: file.isImage ? 2 : 0,
                                             child: IconButton.filledTonal(
-                                              tooltip: context.tr(
-                                                'إزالة المرفق',
-                                              ),
+                                              tooltip:
+                                                  context.l10n.removeAttachment,
                                               visualDensity:
                                                   VisualDensity.compact,
                                               iconSize: 16,
@@ -2956,7 +3002,7 @@ class _ConversationState extends State<Conversation>
                                       icon: const Icon(
                                         Icons.visibility_outlined,
                                       ),
-                                      label: Text(context.tr('النص المستخرج')),
+                                      label: Text(context.l10n.extractedText),
                                     ),
                                   Row(
                                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -2964,8 +3010,8 @@ class _ConversationState extends State<Conversation>
                                       IconButton(
                                         tooltip: context.tr(
                                           imaging
-                                              ? 'إرفاق صورة مرجعية'
-                                              : 'إرفاق',
+                                              ? appSource.attachAReferenceImage
+                                              : appSource.attach,
                                         ),
                                         onPressed:
                                             locked || (imaging && !canEditImage)
@@ -2978,8 +3024,8 @@ class _ConversationState extends State<Conversation>
                                       IconButton(
                                         tooltip: context.tr(
                                           listening
-                                              ? 'إنهاء الإملاء'
-                                              : 'إملاء صوتي',
+                                              ? appSource.finishDictation
+                                              : appSource.voiceDictation,
                                         ),
                                         onPressed: locked || speaking
                                             ? null
@@ -3003,9 +3049,11 @@ class _ConversationState extends State<Conversation>
                                             hintText: context.tr(
                                               imaging
                                                   ? (attachment == null
-                                                        ? 'صف الصورة…'
-                                                        : 'صف التعديل…')
-                                                  : 'اكتب رسالتك…',
+                                                        ? appSource
+                                                              .describeTheImage
+                                                        : appSource
+                                                              .describeTheEdit)
+                                                  : appSource.writeYourMessage,
                                             ),
                                             filled: false,
                                             isDense: true,
@@ -3023,9 +3071,9 @@ class _ConversationState extends State<Conversation>
                                       ),
                                       if (!imaging)
                                         IconButton(
-                                          tooltip: context.tr(
-                                            'فتح المحادثة الصوتية',
-                                          ),
+                                          tooltip: context
+                                              .l10n
+                                              .openVoiceConversation,
                                           onPressed: locked
                                               ? null
                                               : openVoiceScreen,
@@ -3107,7 +3155,7 @@ class _Send extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       child: IconButton(
-        tooltip: context.tr('إرسال'),
+        tooltip: context.l10n.send,
         onPressed: onPressed,
         color: Brand.navy,
         disabledColor: Brand.navy,
@@ -3134,7 +3182,9 @@ class _Welcome extends StatelessWidget {
             const SizedBox(height: 22),
             Text(
               context.tr(
-                imaging ? 'شو الصورة اللي بدك ياها؟' : 'شو حابب تسأل؟',
+                imaging
+                    ? appSource.whatImageWouldYouLike
+                    : appSource.whatWouldYouLikeToAsk,
               ),
               textAlign: TextAlign.center,
               style: theme.textTheme.headlineSmall?.copyWith(
@@ -3145,8 +3195,8 @@ class _Welcome extends StatelessWidget {
             Text(
               context.tr(
                 imaging
-                    ? 'اكتب وصف الصورة، وبيرجعلك النموذج صورة.'
-                    : 'اكتب رسالة أو أرفق صورة.',
+                    ? appSource.describeTheImageAndTheModelWill
+                    : appSource.writeAMessageOrAttachAnImage,
               ),
               textAlign: TextAlign.center,
               style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
@@ -3214,7 +3264,7 @@ class _Bubble extends StatelessWidget {
                   children: [
                     const BrandLogo(size: 20),
                     Text(
-                      context.tr('المساعد'),
+                      context.l10n.assistant,
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: colors.primary,
                         fontWeight: FontWeight.w700,
@@ -3255,7 +3305,7 @@ class _Bubble extends StatelessWidget {
                       photo.bytes,
                       cacheWidth: 1280,
                       fit: BoxFit.contain,
-                      semanticLabel: context.tr('صورة مولّدة'),
+                      semanticLabel: context.l10n.generatedImage,
                       errorBuilder: (_, _, _) =>
                           const Icon(Icons.broken_image_outlined),
                     ),
@@ -3266,7 +3316,7 @@ class _Bubble extends StatelessWidget {
               if (onImageReference != null && isImageReference(photo))
                 TextButton.icon(
                   icon: const Icon(Icons.edit_outlined),
-                  label: Text(context.tr('استخدم كصورة مرجعية')),
+                  label: Text(context.l10n.useAsReferenceImage),
                   onPressed: () => onImageReference!(photo),
                 ),
             ],
@@ -3296,7 +3346,7 @@ class _Bubble extends StatelessWidget {
             if (turn.sources.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
-                context.tr('المصادر ونتائج البحث'),
+                context.l10n.sourcesAndSearchResults,
                 style: theme.textTheme.labelLarge,
               ),
               for (final source in turn.sources)
@@ -3321,7 +3371,7 @@ class _Bubble extends StatelessWidget {
                     if (context.mounted) {
                       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                         SnackBar(
-                          content: Text(context.tr('تعذّر فتح المصدر.')),
+                          content: Text(context.l10n.couldNotOpenTheSource),
                         ),
                       );
                     }
@@ -3342,7 +3392,9 @@ class _Bubble extends StatelessWidget {
                 tilePadding: EdgeInsets.zero,
                 leading: const Icon(Icons.snippet_folder_outlined),
                 title: Text(
-                  context.tr('مراجع الملفات (${turn.fileReferences.length})'),
+                  context.l10n.fileReferenceCount(
+                    (turn.fileReferences.length).toString(),
+                  ),
                   style: theme.textTheme.labelLarge,
                 ),
                 children: [
@@ -3394,7 +3446,7 @@ class _Bubble extends StatelessWidget {
                           children: [
                             if (onBookmark != null)
                               IconButton(
-                                tooltip: context.tr('حفظ في المفضلة'),
+                                tooltip: context.l10n.saveToFavorites,
                                 onPressed: onBookmark,
                                 icon: const Icon(
                                   Icons.bookmark_add_outlined,
@@ -3404,32 +3456,29 @@ class _Bubble extends StatelessWidget {
                               ),
                             if (onBranch != null)
                               IconButton(
-                                tooltip: context.tr('إنشاء فرع هنا'),
+                                tooltip: context.l10n.branchFromHere,
                                 onPressed: onBranch,
                                 icon: const Icon(Icons.call_split, size: 20),
                                 color: muted,
                               ),
                             if (onEdit != null)
                               IconButton(
-                                tooltip: context.tr(
-                                  'تعديل الرسالة في فرع جديد',
-                                ),
+                                tooltip: context.l10n.editMessageInNewBranch,
                                 onPressed: onEdit,
                                 icon: const Icon(Icons.edit_outlined, size: 20),
                                 color: muted,
                               ),
                             if (onRegenerate != null)
                               IconButton(
-                                tooltip: context.tr(
-                                  'إعادة توليد الرد في فرع جديد',
-                                ),
+                                tooltip:
+                                    context.l10n.regenerateReplyInNewBranch,
                                 onPressed: onRegenerate,
                                 icon: const Icon(Icons.refresh, size: 20),
                               ),
                             if (!user && turn.text.isNotEmpty) ...[
                               if (onSpeak != null)
                                 IconButton(
-                                  tooltip: context.tr('قراءة الرد صوتياً'),
+                                  tooltip: context.l10n.readAloud,
                                   icon: const Icon(
                                     Icons.volume_up_outlined,
                                     size: 20,
@@ -3438,7 +3487,7 @@ class _Bubble extends StatelessWidget {
                                 ),
                               CopyButton(
                                 turn.text,
-                                tooltip: context.tr('نسخ الرد'),
+                                tooltip: context.l10n.copyReply,
                               ),
                             ],
                           ],
@@ -3475,8 +3524,8 @@ class _ReplyTokenCounts extends StatelessWidget {
       spacing: 2,
       children: [
         for (final (icon, label, count) in [
-          (Icons.north_rounded, 'رموز الإدخال', input),
-          (Icons.south_rounded, 'رموز الإخراج', output),
+          (Icons.north_rounded, appSource.inputTokens, input),
+          (Icons.south_rounded, appSource.outputTokens, output),
         ])
           Tooltip(
             message: context.tr(label),
@@ -3519,7 +3568,7 @@ class _ModelsState extends State<_Models> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.tr('اختيار النموذج')),
+    title: Text(context.l10n.selectModel),
     content: SizedBox(
       width: 400,
       child: SingleChildScrollView(
@@ -3529,9 +3578,7 @@ class _ModelsState extends State<_Models> {
             TextField(
               controller: input,
               textDirection: TextDirection.ltr,
-              decoration: InputDecoration(
-                labelText: context.tr('معرّف النموذج'),
-              ),
+              decoration: InputDecoration(labelText: context.l10n.modelId),
             ),
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -3550,14 +3597,11 @@ class _ModelsState extends State<_Models> {
                       },
                 icon: const Icon(Icons.refresh),
                 label: Text(
-                  context.tr(busy ? 'جارٍ التحميل…' : 'تحديث القائمة'),
+                  context.tr(busy ? appSource.loading : appSource.refreshList),
                 ),
               ),
             ),
-            if (items.isEmpty)
-              Text(
-                context.tr('يمكنك كتابة معرّف النموذج المتاح لمفتاحك يدوياً.'),
-              ),
+            if (items.isEmpty) Text(context.l10n.youCanManuallyEnterAModelId),
             for (final id in items)
               ListTile(
                 leading: isImageModel(id)
@@ -3565,7 +3609,7 @@ class _ModelsState extends State<_Models> {
                     : null,
                 title: Text(id),
                 subtitle: isImageModel(id)
-                    ? Text(context.tr('توليد صور'))
+                    ? Text(context.l10n.imageGeneration)
                     : null,
                 onTap: () => Navigator.pop(context, id),
               ),
@@ -3576,7 +3620,7 @@ class _ModelsState extends State<_Models> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('إلغاء')),
+        child: Text(context.l10n.cancel),
       ),
       FilledButton(
         onPressed: () {
@@ -3584,7 +3628,7 @@ class _ModelsState extends State<_Models> {
             Navigator.pop(context, input.text.trim());
           }
         },
-        child: Text(context.tr('اختيار')),
+        child: Text(context.l10n.select),
       ),
     ],
   );
@@ -3618,7 +3662,7 @@ class _KeysState extends State<_Keys> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(context.tr('تعذّر حفظ المفاتيح على الجهاز.'))),
+          SnackBar(content: Text(context.l10n.couldNotSaveKeysOnThisDevice)),
         );
       }
     } finally {
@@ -3640,20 +3684,18 @@ class _KeysState extends State<_Keys> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(context.tr('حذف «${key.name}»؟')),
-        content: Text(
-          context.tr(
-            'يُحذف المفتاح من هذا الجهاز فقط، ويبقى صالحاً في حسابك لدى الخدمة.',
-          ),
+        title: Text(
+          context.l10n.deleteNamedItemQuestion((key.name).toString()),
         ),
+        content: Text(context.l10n.theKeyWillBeRemovedFromThis),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text(context.tr('إلغاء')),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(context.tr('حذف')),
+            child: Text(context.l10n.delete),
           ),
         ],
       ),
@@ -3674,7 +3716,7 @@ class _KeysState extends State<_Keys> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(
-                context.tr('المفاتيح'),
+                context.l10n.keys,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
@@ -3704,9 +3746,9 @@ class _KeysState extends State<_Keys> {
                               textAlign: TextAlign.end,
                             )
                           : Text(
-                              context.tr(
-                                'في المفتاح أحرف غير صالحة. احذفه وأضفه من جديد.',
-                              ),
+                              context
+                                  .l10n
+                                  .theKeyContainsInvalidCharactersRemoveIt,
                               style: TextStyle(
                                 color: Theme.of(context).colorScheme.error,
                               ),
@@ -3715,14 +3757,14 @@ class _KeysState extends State<_Keys> {
                           ? null
                           : () => change(ring.select(key.id), close: true),
                       trailing: PopupMenuButton<String>(
-                        tooltip: context.tr('خيارات المفتاح'),
+                        tooltip: context.l10n.keyOptions,
                         enabled: !busy,
                         onSelected: (action) =>
                             action == 'rename' ? rename(key) : remove(key),
                         itemBuilder: (_) => [
                           PopupMenuItem(
                             value: 'rename',
-                            child: Text(context.tr('تسمية')),
+                            child: Text(context.l10n.rename),
                           ),
                           PopupMenuItem(
                             value: 'remove',
@@ -3730,8 +3772,8 @@ class _KeysState extends State<_Keys> {
                             child: Text(
                               context.tr(
                                 last
-                                    ? 'حذف (يلزم مفتاح واحد على الأقل)'
-                                    : 'حذف',
+                                    ? appSource.deleteAtLeastOneKeyRequired
+                                    : appSource.delete,
                               ),
                             ),
                           ),
@@ -3747,7 +3789,7 @@ class _KeysState extends State<_Keys> {
               child: FilledButton.tonalIcon(
                 onPressed: busy ? null : () => Navigator.pop(context, true),
                 icon: const Icon(Icons.add),
-                label: Text(context.tr('إضافة مفتاح')),
+                label: Text(context.l10n.addKey),
               ),
             ),
           ],
@@ -3776,31 +3818,27 @@ class _SearchKeyDialogState extends State<_SearchKeyDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.tr('مفتاح Brave Search')),
+    title: Text(context.l10n.braveSearchKey),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          context.tr(
-            'اختياري. اترك الحقل فارغاً لاستخدام محركات البحث التلقائية.',
-          ),
-        ),
+        Text(context.l10n.optionalLeaveBlankToUseTheAutomatic),
         TextField(
           controller: input,
           obscureText: true,
           textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'Brave API Key'),
+          decoration: InputDecoration(labelText: context.l10n.braveApiKey),
         ),
       ],
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('إلغاء')),
+        child: Text(context.l10n.cancel),
       ),
       FilledButton(
         onPressed: () => Navigator.pop(context, input.text.trim()),
-        child: Text(context.tr('حفظ')),
+        child: Text(context.l10n.save),
       ),
     ],
   );
@@ -3826,22 +3864,22 @@ class _RenameState extends State<_Rename> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.tr('تسمية المفتاح')),
+    title: Text(context.l10n.renameKey),
     content: TextField(
       controller: input,
       autofocus: true,
       maxLength: 30,
-      decoration: InputDecoration(labelText: context.tr('الاسم')),
+      decoration: InputDecoration(labelText: context.l10n.name),
       onSubmitted: (value) => Navigator.pop(context, value),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('إلغاء')),
+        child: Text(context.l10n.cancel),
       ),
       FilledButton(
         onPressed: () => Navigator.pop(context, input.text),
-        child: Text(context.tr('حفظ')),
+        child: Text(context.l10n.save),
       ),
     ],
   );
@@ -3901,7 +3939,7 @@ class FileChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  file.name ?? context.tr('ملف'),
+                  file.name ?? context.l10n.file,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textDirection: TextDirection.ltr,
@@ -3911,7 +3949,7 @@ class FileChip extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${context.tr(kindLabel(file))} · ${context.tr(sizeLabel(file.bytes.length))}',
+                  '${context.tr(kindLabel(file))} · ${sizeLabel(file.bytes.length, strings: context.l10n)}',
                   style: theme.textTheme.labelSmall?.copyWith(color: muted),
                 ),
               ],

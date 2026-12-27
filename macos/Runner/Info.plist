@@ -3,13 +3,15 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>استخدم الميكروفون لإملاء الرسائل والمحادثة الصوتية.</string>
+	<string>Use the microphone to dictate messages and have voice conversations.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>حوّل كلامك إلى نص في المحادثة.</string>
+	<string>Convert your speech to text in the conversation.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>احفظ الرسومات من الردود في معرض الصور.</string>
+	<string>Save drawings from replies to the photo library.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>MWAPI Chat</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIconFile</key>

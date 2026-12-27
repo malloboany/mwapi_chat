@@ -95,7 +95,7 @@ class _ModelComparisonPageState extends State<ModelComparisonPage> {
     if (!mounted || target == null || abort != null) return;
     if (targets.contains(target)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('هذا النموذج مضاف لهذا المفتاح.'))),
+        SnackBar(content: Text(context.l10n.thisModelHasAlreadyBeenAddedFor)),
       );
       return;
     }
@@ -127,9 +127,9 @@ class _ModelComparisonPageState extends State<ModelComparisonPage> {
               );
           widget.onUsage?.call(target, reply);
         } on http.RequestAbortedException {
-          error = 'تم إيقاف الرد.';
+          error = appSource.responseStopped;
         } catch (_) {
-          error = 'تعذّر الحصول على رد من هذا النموذج.';
+          error = appSource.couldNotGetAResponseFromThis;
         }
         if (mounted) {
           setState(() => answers[target] = (reply: reply, error: error));
@@ -167,7 +167,7 @@ class _ModelComparisonPageState extends State<ModelComparisonPage> {
       );
       if (mounted) setState(() => saved = true);
     } catch (_) {
-      message('تعذّر حفظ المقارنة.');
+      message(appSource.couldNotSaveTheComparison);
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -204,7 +204,7 @@ class _ModelComparisonPageState extends State<ModelComparisonPage> {
       final thread = await widget.onContinue!(answeredQuestion!, reply, target);
       if (mounted) Navigator.pop(context, thread);
     } catch (_) {
-      message('تعذّر فتح محادثة من المقارنة.');
+      message(appSource.couldNotStartAChatFromThe);
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -212,8 +212,8 @@ class _ModelComparisonPageState extends State<ModelComparisonPage> {
 
   void export() {
     if (answeredQuestion case final prompt?) {
-      showConversationExport(context, context.tr('مقارنة النماذج'), [
-        (label: context.tr('السؤال المشترك'), turn: Turn('user', prompt)),
+      showConversationExport(context, context.l10n.compareModels, [
+        (label: context.l10n.questionForAllModels, turn: Turn('user', prompt)),
         for (final entry in answers.entries)
           (
             label: entry.key.model,
@@ -230,11 +230,11 @@ class _ModelComparisonPageState extends State<ModelComparisonPage> {
     final running = abort != null;
     return Scaffold(
       appBar: AppBar(
-        title: Text(context.tr('مقارنة النماذج')),
+        title: Text(context.l10n.compareModels),
         actions: [
           if (!readOnly && widget.library != null)
             IconButton(
-              tooltip: context.tr('المقارنات المحفوظة'),
+              tooltip: context.l10n.savedComparisons,
               icon: const Icon(Icons.history),
               onPressed: running || saving ? null : openSaved,
             ),
@@ -256,7 +256,7 @@ class _ModelComparisonPageState extends State<ModelComparisonPage> {
                     maxLines: 6,
                     maxLength: 20000,
                     decoration: InputDecoration(
-                      labelText: context.tr('السؤال المشترك'),
+                      labelText: context.l10n.questionForAllModels,
                     ),
                   ),
                 if (!readOnly)
@@ -277,18 +277,14 @@ class _ModelComparisonPageState extends State<ModelComparisonPage> {
                       if (targets.length < 4)
                         ActionChip(
                           avatar: const Icon(Icons.add),
-                          label: Text(context.tr('إضافة نموذج')),
+                          label: Text(context.l10n.addModel),
                           onPressed: running ? null : addModel,
                         ),
                     ],
                   ),
                 const SizedBox(height: 12),
                 if (!readOnly)
-                  Text(
-                    context.tr(
-                      'يُرسل السؤال إلى كل بوابة مختارة وقد يُحتسب طلب لكل نموذج.',
-                    ),
-                  ),
+                  Text(context.l10n.eachSelectedGatewayReceivesTheQuestionAnd),
                 const SizedBox(height: 12),
                 if (!readOnly)
                   Align(
@@ -297,7 +293,7 @@ class _ModelComparisonPageState extends State<ModelComparisonPage> {
                         ? OutlinedButton.icon(
                             onPressed: stop,
                             icon: const Icon(Icons.stop),
-                            label: Text(context.tr('إيقاف')),
+                            label: Text(context.l10n.stop),
                           )
                         : ValueListenableBuilder(
                             valueListenable: question,
@@ -308,7 +304,7 @@ class _ModelComparisonPageState extends State<ModelComparisonPage> {
                                   ? compare
                                   : null,
                               icon: const Icon(Icons.compare_arrows),
-                              label: Text(context.tr('قارن الإجابات')),
+                              label: Text(context.l10n.compareAnswers),
                             ),
                           ),
                   ),
@@ -324,14 +320,16 @@ class _ModelComparisonPageState extends State<ModelComparisonPage> {
                           ),
                           label: Text(
                             context.tr(
-                              saved ? 'تم حفظ المقارنة.' : 'حفظ المقارنة',
+                              saved
+                                  ? appSource.comparisonSaved
+                                  : appSource.saveComparison,
                             ),
                           ),
                         ),
                       OutlinedButton.icon(
                         onPressed: saving ? null : export,
                         icon: const Icon(Icons.download_outlined),
-                        label: Text(context.tr('تصدير')),
+                        label: Text(context.l10n.exportLabel),
                       ),
                     ],
                   ),
@@ -383,7 +381,7 @@ class _ModelComparisonPageState extends State<ModelComparisonPage> {
                 TextButton.icon(
                   onPressed: saving ? null : () => continueFrom(target, reply),
                   icon: const Icon(Icons.chat_bubble_outline),
-                  label: Text(context.tr('تابع بهذه الإجابة')),
+                  label: Text(context.l10n.continueWithThisAnswer),
                 ),
             ] else
               Text(context.tr(result.error!)),
@@ -434,20 +432,22 @@ class _ComparisonHistoryState extends State<_ComparisonHistory> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.tr('المقارنات المحفوظة'))),
+    appBar: AppBar(title: Text(context.l10n.savedComparisons)),
     body: SafeArea(
       child: FutureBuilder(
         future: items,
         builder: (context, snapshot) {
           final list = snapshot.data;
           if (snapshot.hasError) {
-            return Center(child: Text(context.tr('تعذّر فتح المقارنات.')));
+            return Center(
+              child: Text(context.l10n.couldNotOpenSavedComparisons),
+            );
           }
           if (list == null) {
             return const Center(child: CircularProgressIndicator());
           }
           if (list.isEmpty) {
-            return Center(child: Text(context.tr('لا توجد مقارنات محفوظة.')));
+            return Center(child: Text(context.l10n.noSavedComparisons));
           }
           return ListView(
             children: [
@@ -461,7 +461,7 @@ class _ComparisonHistoryState extends State<_ComparisonHistory> {
                   ),
                   onTap: () => open(item),
                   trailing: IconButton(
-                    tooltip: context.tr('حذف'),
+                    tooltip: context.l10n.delete,
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () => remove(item),
                   ),

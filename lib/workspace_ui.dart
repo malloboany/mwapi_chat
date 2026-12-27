@@ -39,7 +39,7 @@ class _MemoryPageState extends State<MemoryPage> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'تعذّر قراءة الذاكرة.';
+          error = appSource.couldNotReadMemory;
           loading = false;
         });
       }
@@ -58,7 +58,9 @@ class _MemoryPageState extends State<MemoryPage> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => error = e is ChatError ? e.message : 'تعذّر تحديث الذاكرة.',
+          () => error = e is ChatError
+              ? e.message
+              : appSource.couldNotUpdateMemory,
         );
       }
     } finally {
@@ -83,11 +85,11 @@ class _MemoryPageState extends State<MemoryPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.tr('الذاكرة'))),
+    appBar: AppBar(title: Text(context.l10n.memory)),
     floatingActionButton: FloatingActionButton.extended(
       onPressed: loading || saving ? null : () => edit(),
       icon: const Icon(Icons.add_rounded),
-      label: Text(context.tr('إضافة معلومة')),
+      label: Text(context.l10n.addMemory),
     ),
     body: loading
         ? const Center(child: CircularProgressIndicator())
@@ -96,11 +98,9 @@ class _MemoryPageState extends State<MemoryPage> {
             children: [
               SwitchListTile(
                 value: enabled,
-                title: Text(context.tr('استخدام الذاكرة')),
+                title: Text(context.l10n.useMemory),
                 subtitle: Text(
-                  context.tr(
-                    'يتذكر المساعد التفضيلات والمعلومات المحفوظة عبر المحادثات. تُحفظ على الجهاز وتضاف إلى سياق الرد عند التفعيل.',
-                  ),
+                  context.l10n.theAssistantRemembersSavedPreferencesAndFacts,
                 ),
                 onChanged: saving
                     ? null
@@ -121,20 +121,16 @@ class _MemoryPageState extends State<MemoryPage> {
               if (entries.isEmpty)
                 Padding(
                   padding: EdgeInsets.all(20),
-                  child: Text(
-                    context.tr(
-                      'لا توجد معلومات محفوظة. قل للمساعد «تذكّر أنني…» أو أضف معلومة هنا.',
-                    ),
-                  ),
+                  child: Text(context.l10n.noSavedMemoriesAskTheAssistantTo),
                 ),
               for (final entry in entries)
                 Card(
                   child: ListTile(
                     title: Text(entry.text),
-                    subtitle: Text(context.tr('معلومة محفوظة')),
+                    subtitle: Text(context.l10n.savedMemory),
                     onTap: saving ? null : () => edit(entry),
                     trailing: IconButton(
-                      tooltip: context.tr('نسيان المعلومة'),
+                      tooltip: context.l10n.forgetMemory,
                       icon: const Icon(Icons.delete_outline),
                       onPressed: saving
                           ? null
@@ -167,7 +163,9 @@ class _MemoryEditorState extends State<_MemoryEditor> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(
-      context.tr(widget.text.isEmpty ? 'إضافة معلومة' : 'تعديل المعلومة'),
+      context.tr(
+        widget.text.isEmpty ? appSource.addMemory : appSource.editMemory,
+      ),
     ),
     content: TextField(
       controller: input,
@@ -176,19 +174,19 @@ class _MemoryEditorState extends State<_MemoryEditor> {
       maxLines: 5,
       autofocus: true,
       decoration: InputDecoration(
-        hintText: context.tr('مثلاً: أفضّل الأمثلة باللغة العربية.'),
+        hintText: context.l10n.forExampleIPreferExamplesInEnglish,
       ),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('إلغاء')),
+        child: Text(context.l10n.cancel),
       ),
       FilledButton(
         onPressed: () {
           if (input.text.trim().isNotEmpty) Navigator.pop(context, input.text);
         },
-        child: Text(context.tr('حفظ')),
+        child: Text(context.l10n.save),
       ),
     ],
   );
@@ -237,7 +235,7 @@ class _ProjectPageState extends State<ProjectPage> {
       final result = await widget.store.projectFiles(project!.id);
       if (mounted) setState(() => files = result);
     } catch (_) {
-      if (mounted) setState(() => error = 'تعذّر قراءة ملفات المشروع.');
+      if (mounted) setState(() => error = appSource.couldNotReadProjectFiles);
     }
   }
 
@@ -252,7 +250,9 @@ class _ProjectPageState extends State<ProjectPage> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => error = e is ChatError ? e.message : 'تعذّر تحديث المشروع.',
+          () => error = e is ChatError
+              ? e.message
+              : appSource.couldNotUpdateTheProject,
         );
       }
     } finally {
@@ -269,7 +269,7 @@ class _ProjectPageState extends State<ProjectPage> {
     if (!mounted) return;
     setState(() => project = saved);
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(context.tr('تم حفظ المشروع.'))));
+        .showSnackBar(SnackBar(content: Text(context.l10n.projectSaved)));
   });
 
   Future<void> addFile() => act(() async {
@@ -283,20 +283,16 @@ class _ProjectPageState extends State<ProjectPage> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(context.tr('حذف المشروع؟')),
-        content: Text(
-          context.tr(
-            'سيتم حذف تعليمات المشروع وملفاته المشتركة، وستعود المحادثات إلى القائمة العامة.',
-          ),
-        ),
+        title: Text(context.l10n.deleteProject),
+        content: Text(context.l10n.projectInstructionsAndSharedFilesWillBe),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text(context.tr('إلغاء')),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(context.tr('حذف')),
+            child: Text(context.l10n.delete),
           ),
         ],
       ),
@@ -314,12 +310,14 @@ class _ProjectPageState extends State<ProjectPage> {
     child: Scaffold(
       appBar: AppBar(
         title: Text(
-          context.tr(project == null ? 'مشروع جديد' : 'إعدادات المشروع'),
+          context.tr(
+            project == null ? appSource.newProject : appSource.projectSettings,
+          ),
         ),
         actions: [
           if (project != null)
             IconButton(
-              tooltip: context.tr('حذف المشروع'),
+              tooltip: context.l10n.deleteProject2,
               icon: const Icon(Icons.delete_outline),
               onPressed: working ? null : delete,
             ),
@@ -331,7 +329,7 @@ class _ProjectPageState extends State<ProjectPage> {
           TextField(
             controller: title,
             maxLength: 80,
-            decoration: InputDecoration(labelText: context.tr('اسم المشروع')),
+            decoration: InputDecoration(labelText: context.l10n.projectName),
             enabled: !working,
           ),
           const SizedBox(height: 12),
@@ -341,10 +339,8 @@ class _ProjectPageState extends State<ProjectPage> {
             minLines: 4,
             maxLines: 10,
             decoration: InputDecoration(
-              labelText: context.tr('تعليمات مشتركة'),
-              hintText: context.tr(
-                'طريقة الإجابة، خلفية المشروع أو قواعد العمل…',
-              ),
+              labelText: context.l10n.sharedInstructions,
+              hintText: context.l10n.answerStyleProjectBackgroundOrWorkingRules,
             ),
             enabled: !working,
           ),
@@ -352,7 +348,7 @@ class _ProjectPageState extends State<ProjectPage> {
           FilledButton.icon(
             onPressed: working ? null : save,
             icon: const Icon(Icons.save_outlined),
-            label: Text(context.tr('حفظ المشروع')),
+            label: Text(context.l10n.saveProject),
           ),
           if (error != null)
             Padding(
@@ -366,24 +362,23 @@ class _ProjectPageState extends State<ProjectPage> {
           if (project != null) ...[
             const SizedBox(height: 24),
             Text(
-              context.tr('الملفات المشتركة'),
+              context.l10n.sharedFiles,
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            Text(
-              context.tr(
-                'تتاح هذه الملفات لمحادثات المشروع مع استرجاع المقاطع المناسبة وتحليل الجداول. الحد 8 ملفات / 15 ميغابايت.',
-              ),
-            ),
+            Text(context.l10n.theseFilesAreAvailableToProjectChats),
             const SizedBox(height: 8),
             for (final file in files)
               ListTile(
                 leading: const Icon(Icons.description_outlined),
-                title: Text(file.attachment.name ?? context.tr('ملف')),
+                title: Text(file.attachment.name ?? context.l10n.file),
                 subtitle: Text(
-                  context.tr(sizeLabel(file.attachment.bytes.length)),
+                  sizeLabel(
+                    file.attachment.bytes.length,
+                    strings: context.l10n,
+                  ),
                 ),
                 trailing: IconButton(
-                  tooltip: context.tr('إزالة الملف من المشروع'),
+                  tooltip: context.l10n.removeFileFromProject,
                   onPressed: working
                       ? null
                       : () => act(() async {
@@ -396,7 +391,7 @@ class _ProjectPageState extends State<ProjectPage> {
             OutlinedButton.icon(
               onPressed: working ? null : addFile,
               icon: const Icon(Icons.attach_file),
-              label: Text(context.tr('إضافة ملف مشترك')),
+              label: Text(context.l10n.addSharedFile),
             ),
           ],
         ],

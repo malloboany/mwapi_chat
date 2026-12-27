@@ -42,7 +42,7 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
   }
 
   void failed() => ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(context.tr('تعذّر حفظ أو تحميل القوالب.'))),
+    SnackBar(content: Text(context.l10n.couldNotSaveOrLoadTemplates)),
   );
 
   Future<void> edit([PromptTemplate? template]) async {
@@ -51,7 +51,11 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
     final result = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(dialog.tr(template == null ? 'قالب جديد' : 'تعديل القالب')),
+        title: Text(
+          dialog.tr(
+            template == null ? appSource.newTemplate : appSource.editTemplate,
+          ),
+        ),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -61,7 +65,7 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
                 onChanged: (value) => title = value,
                 maxLength: 120,
                 decoration: InputDecoration(
-                  labelText: dialog.tr('عنوان القالب'),
+                  labelText: dialog.l10n.templateTitle,
                 ),
               ),
               TextFormField(
@@ -70,7 +74,9 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
                 minLines: 4,
                 maxLines: 10,
                 maxLength: 20000,
-                decoration: InputDecoration(labelText: dialog.tr('نص القالب')),
+                decoration: InputDecoration(
+                  labelText: dialog.l10n.templateText,
+                ),
               ),
             ],
           ),
@@ -78,7 +84,7 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog),
-            child: Text(dialog.tr('إلغاء')),
+            child: Text(dialog.l10n.cancel),
           ),
           FilledButton(
             onPressed: () {
@@ -86,7 +92,7 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
                 Navigator.pop(dialog, true);
               }
             },
-            child: Text(dialog.tr('حفظ')),
+            child: Text(dialog.l10n.save),
           ),
         ],
       ),
@@ -104,16 +110,16 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(dialog.tr('حذف القالب؟')),
+        title: Text(dialog.l10n.deleteTemplate),
         content: Text(template.title),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog),
-            child: Text(dialog.tr('إلغاء')),
+            child: Text(dialog.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: Text(dialog.tr('حذف')),
+            child: Text(dialog.l10n.delete),
           ),
         ],
       ),
@@ -142,7 +148,7 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
     final result = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(dialog.tr('تعبئة متغيرات القالب')),
+        title: Text(dialog.l10n.fillTemplateVariables),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -159,11 +165,11 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog),
-            child: Text(dialog.tr('إلغاء')),
+            child: Text(dialog.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: Text(dialog.tr('إدراج')),
+            child: Text(dialog.l10n.insert),
           ),
         ],
       ),
@@ -186,10 +192,10 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
         .toList();
     return Scaffold(
       appBar: AppBar(
-        title: Text(context.tr('مكتبة البرومبتات')),
+        title: Text(context.l10n.promptLibrary),
         actions: [
           IconButton(
-            tooltip: context.tr('قالب جديد'),
+            tooltip: context.l10n.newTemplate,
             onPressed: () => edit(),
             icon: const Icon(Icons.add),
           ),
@@ -204,7 +210,7 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
                 onChanged: (value) => setState(() => query = value),
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
-                  hintText: context.tr('بحث في القوالب'),
+                  hintText: context.l10n.searchTemplates,
                 ),
               ),
             ),
@@ -212,7 +218,7 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
               child: loading
                   ? const Center(child: CircularProgressIndicator())
                   : visible.isEmpty
-                  ? Center(child: Text(context.tr('لا توجد قوالب.')))
+                  ? Center(child: Text(context.l10n.noTemplates))
                   : ListView.builder(
                       itemCount: visible.length,
                       itemBuilder: (context, index) {
@@ -241,15 +247,15 @@ class _PromptLibraryPageState extends State<PromptLibraryPage> {
                               if (widget.canInsert)
                                 PopupMenuItem(
                                   value: 'insert',
-                                  child: Text(context.tr('إدراج')),
+                                  child: Text(context.l10n.insert),
                                 ),
                               PopupMenuItem(
                                 value: 'edit',
-                                child: Text(context.tr('تعديل القالب')),
+                                child: Text(context.l10n.editTemplate),
                               ),
                               PopupMenuItem(
                                 value: 'delete',
-                                child: Text(context.tr('حذف')),
+                                child: Text(context.l10n.delete),
                               ),
                             ],
                           ),

@@ -1,0 +1,5 @@
+// Generated from lib/l10n/app_hi.arb.
+"CFBundleDisplayName" = "MWAPI Chat";
+"NSMicrophoneUsageDescription" = "संदेश बोलकर लिखने और वॉइस चैट के लिए माइक्रोफ़ोन इस्तेमाल करें।";
+"NSSpeechRecognitionUsageDescription" = "चैट में अपनी बोली को टेक्स्ट में बदलें।";
+"NSPhotoLibraryAddUsageDescription" = "जवाबों के चित्र फ़ोटो लाइब्रेरी में सेव करें।";

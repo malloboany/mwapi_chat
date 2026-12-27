@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Mwapi Chat</string>
+	<string>MWAPI Chat</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -29,13 +29,13 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>استخدم الميكروفون لإملاء الرسائل والمحادثة الصوتية.</string>
+	<string>Use the microphone to dictate messages and have voice conversations.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>احفظ الرسومات من الردود في معرض الصور.</string>
+	<string>Save drawings from replies to the photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>اختر صورة لإرسالها في المحادثة.</string>
+	<string>Choose a photo to send in the conversation.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>حوّل كلامك إلى نص في المحادثة.</string>
+	<string>Convert your speech to text in the conversation.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
