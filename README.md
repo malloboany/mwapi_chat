@@ -200,7 +200,7 @@ For example: ask the model “Use Python to calculate the mean and standard devi
 
 #### Balance and usage
 
-For Sub2API connections, Settings → Balance and usage fetches `GET /v1/usage` with the selected key. Depending on the gateway response, it shows balance, available quota, spending limits, expiration, daily and total requests, tokens and costs. Replies also display input/output token counts when the model returns them.
+For Sub2API connections, Settings → Balance and usage fetches `GET /v1/usage` with the selected key. Depending on the gateway response, it shows balance, available quota, spending limits, expiration, daily and total requests, tokens and costs. Input and output token counts appear on two compact lines below the reply when the model returns them. The up arrow indicates input and the down arrow indicates output.
 
 ### Gateway API integration
 
@@ -470,7 +470,7 @@ The app follows the device's light/dark appearance. To regenerate icons followin
 
 #### الرصيد والاستخدام
 
-في اتصالات Sub2API، يستعلم خيار الإعدادات ← الرصيد والاستخدام من `GET /v1/usage` باستخدام المفتاح المحدد. يعرض الرصيد أو الحصة المتبقية وحدود الإنفاق وتاريخ الصلاحية وطلبات اليوم والإجمالي والرموز والتكاليف بحسب الحقول التي ترسلها البوابة. تظهر رموز الإدخال والإخراج تحت الرد إذا أعادها النموذج.
+في اتصالات Sub2API، يستعلم خيار الإعدادات ← الرصيد والاستخدام من `GET /v1/usage` باستخدام المفتاح المحدد. يعرض الرصيد أو الحصة المتبقية وحدود الإنفاق وتاريخ الصلاحية وطلبات اليوم والإجمالي والرموز والتكاليف بحسب الحقول التي ترسلها البوابة. تظهر أعداد الرموز في سطرين صغيرين تحت الرد إذا أعادها النموذج. يشير السهم الصاعد إلى الإدخال، والنازل إلى الإخراج.
 
 ### التكامل البرمجي مع البوابة
 

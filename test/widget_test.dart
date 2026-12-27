@@ -1241,7 +1241,7 @@ void main() {
     expect(find.bySemanticsLabel('صورة مولّدة'), findsOneWidget);
     expect(find.text('حفظ في المعرض'), findsOneWidget);
     expect(find.text('مشاركة'), findsOneWidget);
-    expect(find.textContaining('الإخراج 272'), findsOneWidget);
+    expect(find.text('272'), findsOneWidget);
     expect(store.messages[2]!.last.attachment!.mime, 'image/png');
 
     // The first chat brings its own key back.
@@ -1801,6 +1801,55 @@ void main() {
     expect(requestBody!['system'], contains('Use concise Arabic.'));
     expect(requestBody!['system'], contains('Prefers examples'));
     expect(store.items.values.single.projectId, store.projectItems.single.id);
+  });
+
+  testWidgets('reply counters are stacked beside the RTL reply actions', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var ring = Keyring.empty.add('Example', 'test-key');
+    ring = ring.setModel(ring.active!.id, 'test-model');
+    final history = MemoryHistory();
+    final thread = await history.append(
+      null,
+      'test-model',
+      ring.active!.id,
+      const Turn('user', 'Usage question'),
+    );
+    await history.append(
+      thread,
+      'test-model',
+      ring.active!.id,
+      const Turn('assistant', 'Usage reply', input: 1234, output: 567),
+    );
+    final client = MockClient(
+      (_) async => http.Response('{"data":[{"id":"test-model"}]}', 200),
+    );
+    await tester.pumpWidget(KeyHost(ring, client, history));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Usage question'));
+    await tester.pumpAndSettle();
+
+    final input = tester.getRect(find.byIcon(Icons.north_rounded));
+    final output = tester.getRect(find.byIcon(Icons.south_rounded));
+    final bookmark = tester.getRect(
+      find.widgetWithIcon(IconButton, Icons.bookmark_add_outlined).last,
+    );
+    final copy = tester.getRect(find.byType(CopyButton));
+    expect(input.top, lessThan(output.top));
+    expect(input.right, output.right);
+    expect(input.left, greaterThan(bookmark.right));
+    expect(copy.right, bookmark.right);
+    expect(
+      input.expandToInclude(output).center.dy,
+      closeTo(bookmark.expandToInclude(copy).center.dy, 1),
+    );
+    expect(tester.widget<Text>(find.text('1234')).style?.fontSize, 10);
+    expect(find.text('567'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('branch and regenerate wait for explicit confirmation', (

@@ -3346,61 +3346,120 @@ class _Bubble extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  spacing: 8,
                   children: [
+                    if (turn.input != null || turn.output != null)
+                      _ReplyTokenCounts(
+                        input: turn.input,
+                        output: turn.output,
+                        color: muted,
+                      ),
                     Expanded(
-                      child: turn.input != null || turn.output != null
-                          ? Text(
-                              context.tr(
-                                'رموز الإدخال ${turn.input ?? "—"}  ·  الإخراج ${turn.output ?? "—"}',
-                              ),
-                              style: theme.textTheme.labelSmall?.copyWith(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Wrap(
+                          alignment: WrapAlignment.start,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (onBookmark != null)
+                              IconButton(
+                                tooltip: context.tr('حفظ في المفضلة'),
+                                onPressed: onBookmark,
+                                icon: const Icon(
+                                  Icons.bookmark_add_outlined,
+                                  size: 20,
+                                ),
                                 color: muted,
                               ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                    if (onBookmark != null)
-                      IconButton(
-                        tooltip: context.tr('حفظ في المفضلة'),
-                        onPressed: onBookmark,
-                        icon: const Icon(Icons.bookmark_add_outlined, size: 20),
-                        color: muted,
-                      ),
-                    if (onBranch != null)
-                      IconButton(
-                        tooltip: context.tr('إنشاء فرع هنا'),
-                        onPressed: onBranch,
-                        icon: const Icon(Icons.call_split, size: 20),
-                        color: muted,
-                      ),
-                    if (onEdit != null)
-                      IconButton(
-                        tooltip: context.tr('تعديل الرسالة في فرع جديد'),
-                        onPressed: onEdit,
-                        icon: const Icon(Icons.edit_outlined, size: 20),
-                        color: muted,
-                      ),
-                    if (onRegenerate != null)
-                      IconButton(
-                        tooltip: context.tr('إعادة توليد الرد في فرع جديد'),
-                        onPressed: onRegenerate,
-                        icon: const Icon(Icons.refresh, size: 20),
-                      ),
-                    if (!user && turn.text.isNotEmpty) ...[
-                      if (onSpeak != null)
-                        IconButton(
-                          tooltip: context.tr('قراءة الرد صوتياً'),
-                          icon: const Icon(Icons.volume_up_outlined, size: 20),
-                          onPressed: onSpeak,
+                            if (onBranch != null)
+                              IconButton(
+                                tooltip: context.tr('إنشاء فرع هنا'),
+                                onPressed: onBranch,
+                                icon: const Icon(Icons.call_split, size: 20),
+                                color: muted,
+                              ),
+                            if (onEdit != null)
+                              IconButton(
+                                tooltip: context.tr(
+                                  'تعديل الرسالة في فرع جديد',
+                                ),
+                                onPressed: onEdit,
+                                icon: const Icon(Icons.edit_outlined, size: 20),
+                                color: muted,
+                              ),
+                            if (onRegenerate != null)
+                              IconButton(
+                                tooltip: context.tr(
+                                  'إعادة توليد الرد في فرع جديد',
+                                ),
+                                onPressed: onRegenerate,
+                                icon: const Icon(Icons.refresh, size: 20),
+                              ),
+                            if (!user && turn.text.isNotEmpty) ...[
+                              if (onSpeak != null)
+                                IconButton(
+                                  tooltip: context.tr('قراءة الرد صوتياً'),
+                                  icon: const Icon(
+                                    Icons.volume_up_outlined,
+                                    size: 20,
+                                  ),
+                                  onPressed: onSpeak,
+                                ),
+                              CopyButton(
+                                turn.text,
+                                tooltip: context.tr('نسخ الرد'),
+                              ),
+                            ],
+                          ],
                         ),
-                      CopyButton(turn.text, tooltip: context.tr('نسخ الرد')),
-                    ],
+                      ),
+                    ),
                   ],
                 ),
               ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ReplyTokenCounts extends StatelessWidget {
+  const _ReplyTokenCounts({
+    required this.input,
+    required this.output,
+    required this.color,
+  });
+
+  final int? input, output;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelSmall
+        ?.copyWith(color: color, fontSize: 10, height: 1.2);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 2,
+      children: [
+        for (final (icon, label, count) in [
+          (Icons.north_rounded, 'رموز الإدخال', input),
+          (Icons.south_rounded, 'رموز الإخراج', output),
+        ])
+          Tooltip(
+            message: context.tr(label),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 3,
+              children: [
+                Icon(icon, size: 11, color: color),
+                Text(count?.toString() ?? '—', style: style),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
